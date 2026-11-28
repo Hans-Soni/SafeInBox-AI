@@ -20,6 +20,7 @@ from app.schemas.url_scan import (
     ScanAuditResponse,
 )
 from app.services.url_analyzer import analyze_url
+from app.services.redirect_unroller import unroll_redirect_chain
 
 router = APIRouter(prefix="/api/v1/scan", tags=["URL Scanner & Audits"])
 
@@ -50,6 +51,47 @@ async def scan_url(
             detail=str(exc)
         ) from exc
 
+    # Feature 5: Shortlink & Redirect Chain Unroller
+    unroll_res = await unroll_redirect_chain(payload.url)
+    if unroll_res.get("is_redirect") and unroll_res.get("final_url") != payload.url:
+        try:
+            final_res = analyze_url(unroll_res["final_url"])
+            if final_res["riskScore"] > result["riskScore"]:
+                result["riskScore"] = final_res["riskScore"]
+                result["riskLevel"] = final_res["riskLevel"]
+                result["attackTypes"] = sorted(list(set(result["attackTypes"] + final_res["attackTypes"] + ["EVASIVE_REDIRECT_CHAIN"])))
+            result["findings"].insert(0, {
+                "signal": "redirectChain",
+                "attackType": "EVASIVE_REDIRECT_CHAIN",
+                "title": "Redirect chain / shortlink unrolled",
+                "detail": f"Initial link traverses {unroll_res['hop_count']} redirect hops to '{final_res['canonicalUrl']}'.",
+                "penalty": 0.40
+            })
+        except Exception:
+            pass
+
+    if unroll_res.get("is_shortlink") and not any(f.get("signal") == "shortlink" for f in result["findings"]):
+        result["findings"].append({
+            "signal": "shortlink",
+            "attackType": "EVASIVE_URL_SHORTENER",
+            "title": "URL uses shortening service",
+            "detail": "Domain masks real landing destination to bypass inspection.",
+            "penalty": 0.20
+        })
+
+    if unroll_res.get("is_ssrf_blocked"):
+        result["riskScore"] = 1.0
+        result["riskLevel"] = "CRITICAL"
+        if "SSRF_BLOCKED" not in result["attackTypes"]:
+            result["attackTypes"].append("SSRF_BLOCKED")
+        result["findings"].insert(0, {
+            "signal": "internalIp",
+            "attackType": "SSRF_ATTEMPT",
+            "title": "SSRF target blocked",
+            "detail": "Redirect chain targeted private network or cloud metadata address.",
+            "penalty": 1.0
+        })
+
     url_hash = sha256_hash(result["canonicalUrl"])
 
     # Query anonymous aggregate community crowd consensus in O(1) time
@@ -74,6 +116,9 @@ async def scan_url(
             findings=cached_entry.findings,
             cached=True,
             community_intel=community_intel,
+            redirect_chain=unroll_res.get("hops", [result["inputUrl"]]),
+            final_url=unroll_res.get("final_url", result["inputUrl"]),
+            is_shortlink=unroll_res.get("is_shortlink", False),
             latency_ms=round(elapsed, 2)
         )
 
@@ -114,6 +159,9 @@ async def scan_url(
         findings=result["findings"],
         cached=False,
         community_intel=community_intel,
+        redirect_chain=unroll_res.get("hops", [result["inputUrl"]]),
+        final_url=unroll_res.get("final_url", result["inputUrl"]),
+        is_shortlink=unroll_res.get("is_shortlink", False),
         latency_ms=round(elapsed, 2)
     )
 

@@ -1012,15 +1012,28 @@ function renderUrlSecurityBanner(bannerEl, urlScanMap, emailData) {
       const qrBadgeHtml = uRes.isFromQrCode
         ? `<span class="aegisai-qr-badge" style="background:#7c3aed !important; color:#ffffff !important; font-size:10px !important; font-weight:700 !important; padding:2px 7px !important; border-radius:4px !important; margin-right:6px !important; flex-shrink:0 !important; display:inline-flex !important; align-items:center !important; gap:3px !important;">📱 QR CODE</span>`
         : "";
+
+      const isShortlink = Boolean(uRes.is_shortlink) || (typeof RedirectUnroller !== "undefined" && RedirectUnroller.isShortlinkDomain(u));
+      const hasRedirect = (Array.isArray(uRes.redirect_chain) && uRes.redirect_chain.length > 1) || Boolean(uRes.final_url && uRes.final_url !== u);
+      const hopCount = Array.isArray(uRes.redirect_chain) ? uRes.redirect_chain.length : (hasRedirect ? 2 : 1);
+      const redirectBadgeHtml = hasRedirect || isShortlink
+        ? `<span class="aegisai-redirect-badge" style="background:#0284c7 !important; color:#ffffff !important; font-size:10px !important; font-weight:700 !important; padding:2px 7px !important; border-radius:4px !important; margin-right:6px !important; flex-shrink:0 !important; display:inline-flex !important; align-items:center !important; gap:3px !important;">🔗 UNROLLED (${hopCount} hops)</span>`
+        : "";
+      const unrolledTargetHtml = (hasRedirect && uRes.final_url && uRes.final_url !== u)
+        ? `<div class="aegisai-url-evidence" style="color:#38bdf8 !important; font-weight:600 !important;">Landing: ${escapeHtml(defangUrl(uRes.final_url))}</div>`
+        : "";
+
       cardsHtml += `
         <div class="aegisai-url-card ${uClass}" id="aegisaiUrlCard_${idx}" style="max-width:100% !important; box-sizing:border-box !important; overflow:hidden !important; background:rgba(16,21,47,0.9) !important; border:1px solid #384358 !important;">
           <div class="aegisai-url-card-top" style="display:flex !important; align-items:flex-start !important; justify-content:space-between !important; gap:10px !important; width:100% !important; box-sizing:border-box !important;">
-            <div style="display:flex !important; align-items:center !important; flex:1 1 auto !important; min-width:0 !important;">
+            <div style="display:flex !important; align-items:center !important; flex:1 1 auto !important; min-width:0 !important; flex-wrap:wrap !important; gap:4px !important;">
               ${qrBadgeHtml}
+              ${redirectBadgeHtml}
               <a href="${escapeHtml(u)}" class="aegisai-url-text aegisai-banner-url-link" data-url="${escapeHtml(u)}" target="_blank" rel="noopener noreferrer" title="Click to visit destination: ${escapeHtml(u)}" style="font-family:'JetBrains Mono',Consolas,monospace !important; font-size:11.5px !important; color:#FFA586 !important; word-break:break-all !important; overflow-wrap:anywhere !important; white-space:normal !important; min-width:0 !important; flex:1 1 auto !important; text-decoration:underline !important; cursor:pointer !important;">${escapeHtml(defanged)}</a>
             </div>
             <span class="aegisai-url-score-pill ${uClass}" style="flex-shrink:0 !important; background:#242F40 !important; border:1px solid #384358 !important; color:#FFA586 !important;">${uBadge}</span>
           </div>
+          ${unrolledTargetHtml}
           ${evidenceHtml}
           ${communityHtml}
           <div class="aegisai-url-feedback-bar" style="display:flex !important; flex-wrap:wrap !important; align-items:center !important; justify-content:flex-start !important; background:#242F40 !important; border:1px solid #384358 !important; border-radius:8px !important; padding:8px 12px !important; margin-top:8px !important; gap:12px !important; width:100% !important; box-sizing:border-box !important;">

@@ -991,6 +991,15 @@ async function analyzeEmailAndRespond(input) {
         if (cloudData.community_intel) {
           result.community_intel = cloudData.community_intel;
         }
+        if (cloudData.redirect_chain) {
+          result.redirect_chain = cloudData.redirect_chain;
+        }
+        if (cloudData.final_url) {
+          result.final_url = cloudData.final_url;
+        }
+        if (cloudData.is_shortlink) {
+          result.is_shortlink = cloudData.is_shortlink;
+        }
         if (cloudData.manipulation_radar) {
           result.manipulation_radar = cloudData.manipulation_radar;
         }
@@ -1207,6 +1216,15 @@ async function analyzeAndRespond(inputUrl) {
         }
         if (cloudData.community_intel) {
           result.community_intel = cloudData.community_intel;
+        }
+        if (cloudData.redirect_chain) {
+          result.redirect_chain = cloudData.redirect_chain;
+        }
+        if (cloudData.final_url) {
+          result.final_url = cloudData.final_url;
+        }
+        if (cloudData.is_shortlink) {
+          result.is_shortlink = cloudData.is_shortlink;
         }
         if (Array.isArray(cloudData.findings)) {
           for (const f of cloudData.findings) {

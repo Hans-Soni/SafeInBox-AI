@@ -24,6 +24,9 @@ class URLScanResponse(BaseModel):
     findings: list[dict[str, Any]]
     cached: bool = False
     community_intel: CommunityIntelResponse | None = None
+    redirect_chain: list[str] = Field(default_factory=list)
+    final_url: str | None = None
+    is_shortlink: bool = False
     latency_ms: float
 
 

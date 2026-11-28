@@ -58,6 +58,7 @@
         "src/url/urlThreatParser.js",
         "src/email/urlCandidateExtractor.js",
         "src/utils/textParser.js",
+        "src/utils/redirectUnroller.js",
         "src/email/emailTextAnalyzer.js",
         "src/utils/quishingDetector.js",
         "src/content/contentScript.js"

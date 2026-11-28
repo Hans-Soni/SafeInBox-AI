@@ -2902,8 +2902,17 @@ async function scanBatchLinks(links) {
     const badgeClass = isHigh ? "high" : (isMedium || hasSignals ? "warning" : "safe");
     const badgeLabel = isHigh ? "THREAT" : (isMedium ? "SUSPICIOUS" : (hasSignals ? "SIGNAL" : "NO SIGNALS"));
 
+    const localUnroll = (typeof RedirectUnroller !== "undefined") ? RedirectUnroller.unrollUrlLocally(url) : null;
+    const finalUrl = (res.final_url && res.final_url !== url) ? res.final_url : (localUnroll && localUnroll.finalUrl !== url ? localUnroll.finalUrl : null);
+    const redirectHops = Array.isArray(res.redirect_chain) ? res.redirect_chain : (localUnroll ? localUnroll.hops : [url]);
+    const isShortlink = Boolean(res.is_shortlink || (localUnroll && localUnroll.isShortlink));
+    const hasRedirect = redirectHops.length > 1 || Boolean(finalUrl || isShortlink);
+
     linkCards.push({
       url, defanged,
+      final_url: finalUrl,
+      redirect_chain: redirectHops,
+      is_shortlink: isShortlink,
       risk_score: (riskScore / 100).toFixed(2),
       risk_level: res.risk_level,
       rule_triggers: evidences.length,
@@ -2919,12 +2928,23 @@ async function scanBatchLinks(links) {
       card.className   = `link-item ${badgeClass}`;
       card.style.animation = "none";               // stop the pulse
       const topEvidence = evidences[0];
+      const redirectBadge = hasRedirect
+        ? `<span class="badge redirect-badge" style="background:#0284c7; color:#ffffff; font-size:10px; font-weight:700; padding:2px 6px; border-radius:4px; margin-right:6px; flex-shrink:0;">🔗 UNROLLED (${redirectHops.length} hops)</span>`
+        : "";
+      const landingHtml = finalUrl
+        ? `<div class="link-evidence-text" style="color:#38bdf8; font-weight:600; margin-top:2px;">Landing: ${escapeHtml(defangUrl(finalUrl))}</div>`
+        : "";
+
       card.innerHTML = `
         <div class="link-item-top">
-          <span class="link-defanged" title="${escapeHtml(url)}">${escapeHtml(defanged)}</span>
+          <div style="display:flex; align-items:center; min-width:0; flex:1 1 auto; flex-wrap:wrap; gap:4px;">
+            ${redirectBadge}
+            <span class="link-defanged" title="${escapeHtml(url)}">${escapeHtml(defanged)}</span>
+          </div>
           <span class="link-score-badge ${badgeClass}">${badgeLabel} · ${riskScore}/100</span>
         </div>
-          <div class="link-evidence-text">${res.model_available ? "ONNX + heuristic analysis" : "Heuristic-only analysis; no trained model available"}</div>
+        ${landingHtml}
+        <div class="link-evidence-text">${res.model_available ? "ONNX + heuristic analysis" : "Heuristic-only analysis; no trained model available"}</div>
         ${topEvidence
           ? `<div class="link-evidence-text">⚠ ${escapeHtml(topEvidence.evidence || "Threat indicators detected")}</div>`
           : `<div class="link-evidence-text safe-ev">✓ No threat indicators found</div>`}
@@ -3467,16 +3487,27 @@ function updateCommunityIntelDisplay(community) {
         ? `<span class="badge qr-badge" style="background:#7c3aed; color:#ffffff; font-size:10px; font-weight:700; padding:2px 6px; border-radius:4px; margin-right:6px; flex-shrink:0;">📱 QR</span>`
         : "";
 
+      const hasRedirects = (Array.isArray(l.redirect_chain) && l.redirect_chain.length > 1) || Boolean(l.is_shortlink || l.is_redirect || (l.final_url && l.final_url !== l.url));
+      const hopCount = Array.isArray(l.redirect_chain) ? l.redirect_chain.length : (hasRedirects ? 2 : 1);
+      const redirectBadgeHtml = hasRedirects
+        ? `<span class="badge redirect-badge" style="background:#0284c7; color:#ffffff; font-size:10px; font-weight:700; padding:2px 6px; border-radius:4px; margin-right:6px; flex-shrink:0;">🔗 UNROLLED (${hopCount} hops)</span>`
+        : "";
+      const landingDestinationHtml = (hasRedirects && l.final_url && l.final_url !== l.url)
+        ? `<div class="link-evidence-text" style="color:#38bdf8; font-weight:600; margin-top:2px;">Landing: ${escapeHtml(defangUrl(l.final_url))}</div>`
+        : "";
+
       const div = document.createElement("div");
       div.className = `link-item ${badgeClass}`;
       div.innerHTML = `
         <div class="link-item-top">
-          <div style="display:flex; align-items:center; min-width:0; flex:1 1 auto;">
+          <div style="display:flex; align-items:center; min-width:0; flex:1 1 auto; flex-wrap:wrap; gap:4px;">
             ${qrBadgeHtml}
+            ${redirectBadgeHtml}
             <span class="link-defanged" title="${escapeHtml(l.url)}">${escapeHtml(l.defanged || defangUrl(l.url))}</span>
           </div>
           <span class="link-score-badge ${badgeClass}">${badgeText}</span>
         </div>
+        ${landingDestinationHtml}
         <div class="link-evidence-text">${l.model_available ? "ONNX + heuristic analysis" : "Heuristic-only analysis; no trained model available"}</div>
         <div class="link-evidence-text">${evidenceSummary}</div>
         <div class="link-feedback-row">

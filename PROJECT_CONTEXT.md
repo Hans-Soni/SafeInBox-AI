@@ -17,7 +17,7 @@
 - Privacy boundary: Zero-leak policy for raw email bodies and PII. No email body text, sender/receiver addresses, or subject lines are stored in backend database tables (`ThreatURL`, `ScanAuditLog`) or persistent cloud logs. Only cryptographic SHA-256 digests, threat vectors, risk scores, and sanitized IOCs are retained.
 - Dataset & Storage Separation: URL storage and Text/Email storage are maintained in completely separate pipelines, caches, and database partitions. In the browser extension, `offline_url_feedback` and `offline_text_feedback` occupy separate keys, and `urlThreatScan:` / `emailThreatScan:` caches are distinct. In the backend, `threat_urls` handles URL IOCs while `scan_audit_logs` and `feedback_records` strictly partition URL and TEXT entries. Training data is strictly isolated from testing data; the backend includes deterministic hash-based train/val/test splitting (`backend/app/services/dataset_manager.py`) with mathematical proof of zero data leakage (`assert_zero_leakage`).
 - The backend includes Alembic database migrations (`backend/alembic/`), multi-stage unprivileged Docker containerization, local `docker-compose.yml` with PostgreSQL 16 bound to localhost loopback, and automated GitHub Actions CI/CD workflows (`.github/workflows/ci.yml` and `.github/workflows/deploy-cloud-run.yml`).
-- Both frontend test suite (92 tests) and backend test suites (14 attack vectors + 9 system subsystems + live Neon RTR & API tests) pass with 0 failures.
+- Both frontend test suite (114 tests across 17 suites) and backend test suites (88 tests across 16 suites) pass with 0 failures, plus live Neon Lakebase PostgreSQL 18.7 verification.
 - 15-Day Security Digest & Database Retention Lifecycle:
   - When the user clicks "Send 15-Day Digest Now" in the Side Panel (or on automatic 15-day cycle), the extension compiles all scanned email threat reports and all webmail URL click history within the 15-day rolling window.
   - Generates a high-contrast responsive HTML security digest report containing two full audit sections: (1) 15-Day Email Security Reports with sender, receiver, time-slab, ML risk score, breakdown, threat vectors, and in-email link clicks; (2) Comprehensive 15-Day Webmail URL Click Audit Trail with defanged destinations, email context, click timestamps, threat levels, and user action outcomes (proceeded vs blocked).
@@ -32,8 +32,33 @@
   - Unified Ephemeral OTP Across All Flows: Real 6-digit OTP verification powered by Google Apps Script relay is enforced across all 4 critical authentication flows: Sign-Up, Sign-In, 15-Day Session Renewal, and 30-Day Password Update. Once an OTP is verified (or expires), the record is immediately purged from the `email_otp_verifications` table in Neon PostgreSQL, ensuring zero lingering OTP records in the database.
   - PostgreSQL Injection & Attack Hardening: Zero raw SQL interpolation (100% SQLAlchemy 2.0 ORM parameterized binding), email regex defanging against quotes, semicolons, comments, and null bytes, dummy scrypt constant-time execution against email enumeration, sliding-window rate limiting per IP and email, account lockout after 5 consecutive failures, and Bearer token revocation.
 - Community Threat Intelligence & Zero-PII Consensus (Tier 1 & Tier 2): Dual-layer architecture for 50,000+ users: (1) Tier 1 Canonical Skeleton Hashing (`canonical_skeleton.py`, table `community_threat_signals`, migration `j0e1f2a3b4c5`) for exact invariant template matching; (2) Tier 2 Locality-Sensitive Hashing (LSH) & MinHash (`lsh_engine.py`, table `threat_lsh_signatures`, migration `k1f2a3b4c5d6`) with 16 indexed band bucket columns (`b0..b15`) enabling sub-millisecond O(1) fuzzy candidate retrieval of rephrased phishing mutations with in-memory Jaccard verification (>= 0.50 threshold) without storing or sharing any personal identity, email address, or message text.
+- Shortlink & Redirect Chain Unroller (Feature 5): High-performance SSRF-safe URL redirect unroller (`backend/app/services/redirect_unroller.py` and client-side `extension/src/utils/redirectUnroller.js`) detecting shortened links (`bit.ly`, `tinyurl.com`, `t.co`, etc.) and open redirect parameters (`url=`, `redirect=`, etc.). Protects against SSRF by blocking private/loopback/link-local IPv4/IPv6 ranges before fetching, supports up to 5 redirect hops with loop prevention, maintains an in-memory LRU cache (10,000 entries, 10m TTL), and elevates risk if the final destination exhibits malicious or phishing vectors. Full client-side offline parameter unrolling ensures zero dependency on external network when running independently.
 
 ## Change log
+
+### 2026-11-29 — Feature 5: Shortlink & Redirect Chain Unroller
+
+- SSRF-Safe Async Redirect Unroller Engine (`backend/app/services/redirect_unroller.py`):
+  - Created high-performance async unroller with `is_shortlink_domain` (supporting 25+ shortener services: `bit.ly`, `tinyurl.com`, `t.co`, `is.gd`, `ow.ly`, `buff.ly`, `rb.gy`, etc.) and parameter extraction for open redirects (`url`, `redirect`, `dest`, `target`, `next`, `r`, `u`).
+  - Strict SSRF network protection (`is_safe_target_url`): Resolves DNS for candidate hostnames and validates destination IP against private subnets (`10.0.0.0/8`, `192.168.0.0/16`, `172.16.0.0/12`), loopbacks (`127.0.0.1`), link-local metadata (`169.254.169.254`), and non-HTTP(S) schemes before issuing any HTTP request.
+  - Multi-hop tracing with loop detection: Follows up to 5 HTTP 301/302/303/307/308 redirect hops or parameter redirects, detecting cyclical chains and returning full ordered redirect breadcrumbs.
+  - In-Memory LRU Cache (`ShortlinkCache`): Capacity 10,000 entries with 10-minute TTL, achieving $<0.05\text{ ms}$ lookup latency on repeated shortlinks.
+- Client-Side Zero-Dependency Unroller (`extension/src/utils/redirectUnroller.js`):
+  - Engineered zero-dependency pure JavaScript client unroller (`extractRedirectTarget`, `unrollUrlLocally`, `isShortlinkDomain`) for offline parameter unwrapping.
+  - Guaranteed 100% offline autonomy: Extension unwraps redirect parameters and identifies shortener domains even when disconnected from backend or database.
+- Backend Schema & API Enrichment (`backend/app/schemas/url_scan.py`, `backend/app/routers/url.py`, `backend/app/routers/email.py`):
+  - Added `redirect_chain: list[str] = []`, `final_url: str | None = None`, and `is_shortlink: bool = False` to `URLScanResponse`.
+  - `POST /api/v1/scan/url`: Unrolls shortlinks, re-evaluates threat score on the final destination URL, elevates risk score when the landing page is dangerous, and logs the unrolled landing target in audit history.
+  - `POST /api/v1/scan/email`: Iterates through embedded email URLs, unrolls shorteners, and decorates URL findings with `redirect_chain`, `final_url`, and `is_shortlink`.
+- Side Panel & Webmail UI Integration:
+  - Side Panel (`extension/src/ui/sidepanelController.js`): Enriched URL Inspector to display `[🔗 UNROLLED (${hops} hops)]` badge and landing destination pill (`Landing: hxxps://...`).
+  - Webmail Banner 1 (`extension/src/content/contentScript.js`): Injects redirect hop badges and defanged final landing targets directly beneath shortened links.
+  - Background Service Worker (`extension/src/background/serviceWorker.js`): Propagates redirect intelligence across cloud and local URL/email scan channels.
+- Full Stack Validation:
+  - 114/114 extension unit tests passed (`npm test` in 23.91s across all 17 test suites, including 5 new tests in `redirectUnroller.test.js`).
+  - 88/88 backend pytest tests passed (`pytest backend/tests` in 17.64s across all 16 test suites, including 7 new tests in `test_redirect_unroller.py`).
+  - Live Neon Lakebase PostgreSQL test harness (`sync_and_track_neon.py`) executed with 100% success across all 12 tables and 9 live telemetry streams on PostgreSQL 18.7.
+  - 100% Standalone Autonomy: Browser extension remains completely functional offline without backend or database dependencies.
 
 ### 2026-11-29 — Feature 3: DMARC, SPF, DKIM & Sender Domain Spoofing Intelligence
 

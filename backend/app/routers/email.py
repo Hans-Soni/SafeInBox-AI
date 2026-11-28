@@ -12,6 +12,7 @@ from app.schemas.email_scan import EmailScanRequest, EmailScanResponse
 from app.services.community_service import get_community_intel
 from app.services.email_analyzer import analyze_email_text
 from app.services.url_analyzer import analyze_url
+from app.services.redirect_unroller import unroll_redirect_chain
 
 router = APIRouter(prefix="/api/v1/scan", tags=["Email Scanner"])
 
@@ -70,9 +71,25 @@ async def scan_email(
     if candidate_urls:
         for u in candidate_urls[:20]:  # Limit to 20 candidate URLs
             try:
-                u_res = analyze_url(u)
+                unroll_info = await unroll_redirect_chain(u)
+                eff_url = unroll_info.get("final_url") or u
+                u_res = analyze_url(eff_url)
+                if unroll_info.get("is_redirect") and eff_url != u:
+                    init_res = analyze_url(u)
+                    if init_res["riskScore"] > u_res["riskScore"]:
+                        u_res = init_res
+                    u_res["findings"].insert(0, {
+                        "signal": "redirectChain",
+                        "attackType": "EVASIVE_REDIRECT_CHAIN",
+                        "title": "Shortlink / redirect chain unrolled",
+                        "detail": f"Shortlink unrolled through {unroll_info['hop_count']} hops to '{eff_url}'.",
+                        "penalty": 0.35
+                    })
                 urls_analyzed.append({
                     "url": u,
+                    "final_url": eff_url,
+                    "redirect_chain": unroll_info.get("hops", [u]),
+                    "is_shortlink": unroll_info.get("is_shortlink", False),
                     "risk_score": u_res["riskScore"],
                     "risk_level": u_res["riskLevel"],
                     "attack_types": u_res["attackTypes"],
@@ -81,6 +98,9 @@ async def scan_email(
             except Exception:
                 urls_analyzed.append({
                     "url": u,
+                    "final_url": u,
+                    "redirect_chain": [u],
+                    "is_shortlink": False,
                     "risk_score": 0.0,
                     "risk_level": "UNKNOWN",
                     "error": "URL parsing failed"
