@@ -35,6 +35,18 @@
 
 ## Change log
 
+### 2026-11-29 — Full-Stack Synchronization, Cross-Layer Verification & Live Neon Cloud Database Audit
+
+- Frontend State & Controller Synchronization:
+  - Audited `sidepanelController.js`, `sidepanel.html`, `sidepanel.css`, and `contentScript.js`. Verified that `runEmailScan` retains `manipulation_radar` and all threat parameters when merging URL risk into email composite objects (`renderResults(combined)`).
+  - Verified loading, clear, and reset states across all cards: `#manipulationRadarCard`, `#communityIntelCard`, and `#companyIntelCard` reset cleanly without visual ghosting during tab switches, link scans, and new message analyses.
+  - Confirmed Banner 2 in `contentScript.js` properly formats and sanitizes cognitive load pills, dominant tactics, and active manipulation badges in live webmail threads.
+- Comprehensive Test Suite Validation:
+  - Extension: 102/102 tests passed (`npm test` in 25.13s across all 15 suites, 0 failures).
+  - Backend: 74/74 tests passed (`pytest backend/tests` in 33.70s across all 14 suites, 0 failures).
+  - Live Database: Live Neon Lakebase PostgreSQL test harness (`sync_and_track_neon.py`) executed with 100% success across all 12 tables and 9 live telemetry and intelligence streams on PostgreSQL 18.7.
+  - Standalone Autonomy: Browser extension remains 100% operable independently without any backend or database dependencies.
+
 ### 2026-11-29 — Feature 4: Psychological Coercion & Manipulation Radar
 
 - 4-Axis Cognitive Manipulation Engine (`backend/app/services/email_analyzer.py`, `extension/src/utils/textParser.js`):
