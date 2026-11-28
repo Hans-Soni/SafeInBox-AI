@@ -1209,6 +1209,20 @@ function renderContentSecurityBanner(bannerEl, verdict, emailData) {
           </div>
         </div>` : ""}
 
+        ${verdict.auth_intelligence && (verdict.auth_intelligence.spoof_detected || verdict.auth_intelligence.dmarc_status === "FAIL" || verdict.auth_intelligence.spf_status === "FAIL") ? `
+        <div class="aegisai-auth-spoof-box" style="display:flex !important; flex-direction:column !important; gap:6px !important; background:rgba(239, 68, 68, 0.12) !important; border:1px solid rgba(239, 68, 68, 0.4) !important; border-radius:8px !important; padding:9px 12px !important; margin:10px 0 !important;">
+          <div style="display:flex !important; justify-content:space-between !important; align-items:center !important;">
+            <div style="display:flex !important; align-items:center !important; gap:6px !important; font-size:12px !important; font-weight:700 !important; color:#fca5a5 !important;">
+              <span>🛡️ Sender Spoofing Alert:</span>
+              <span style="font-size:10.5px !important; padding:2px 7px !important; border-radius:4px !important; background:rgba(239, 68, 68, 0.3) !important; color:#fca5a5 !important; border:1px solid #ef4444 !important;">${escapeHtml(verdict.auth_intelligence.spoof_type)}</span>
+            </div>
+            <span style="font-size:11px !important; color:#fca5a5 !important; font-weight:600 !important;">DMARC: ${escapeHtml(verdict.auth_intelligence.dmarc_status)} | SPF: ${escapeHtml(verdict.auth_intelligence.spf_status)}</span>
+          </div>
+          <div style="font-size:11.5px !important; color:#cbd5e1 !important; line-height:1.4 !important;">
+            ${escapeHtml(verdict.auth_intelligence.details || "Sender identity fails domain validation or uses deceptive cloaking.")}
+          </div>
+        </div>` : ""}
+
         <div class="aegisai-email-fields-card">
           <div class="aegisai-email-fields-title">📧 Scanned Email Fields (Text Only)</div>
           <div class="aegisai-email-field-row">

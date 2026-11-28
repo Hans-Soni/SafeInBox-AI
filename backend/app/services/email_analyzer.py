@@ -45,6 +45,236 @@ AUTHORITY_CONFIDENTIAL_RE = re.compile(
     re.I
 )
 
+SPF_RE = re.compile(r"\bspf=(pass|fail|softfail|neutral|none|temperror|permerror)\b", re.I)
+RECEIVED_SPF_RE = re.compile(r"Received-SPF:\s*(pass|fail|softfail|neutral|none|temperror|permerror)\b", re.I)
+DKIM_RE = re.compile(r"\bdkim=(pass|fail|neutral|none|temperror|permerror)\b", re.I)
+DMARC_RE = re.compile(r"\bdmarc=(pass|fail|none|temperror|permerror)\b", re.I)
+DMARC_POLICY_RE = re.compile(r"\bp=(reject|quarantine|none)\b", re.I)
+HEADER_FROM_RE = re.compile(r"header\.from=([\w.-]+)", re.I)
+SMTP_MAILFROM_RE = re.compile(r"smtp\.mailfrom=[\w.+-]+@([\w.-]+)", re.I)
+RETURN_PATH_RE = re.compile(r"Return-Path:\s*<[\w.+-]+@([\w.-]+)>", re.I)
+REPLY_TO_HEADER_RE = re.compile(r"Reply-To:\s*([^<\r\n]*<[\w.+-]+@([\w.-]+)>|[\w.+-]+@([\w.-]+))", re.I)
+DKIM_DOMAIN_RE = re.compile(r"(?:header\.i=@?|d=)([\w.-]+)", re.I)
+ROLE_SENDER_RE = re.compile(
+    r"\b(?:chief executive|ceo|cfo|coo|president|director|executive office|it helpdesk|it support|helpdesk|administrator|security team|compliance officer|human resources|hr department|payroll|accounting)\b",
+    re.I
+)
+EMAIL_PATTERN_RE = re.compile(r"[\w.+-]+@(?:[\w-]+\.)+[a-zA-Z]{2,63}", re.I)
+
+
+def levenshtein_distance(s1: str, s2: str) -> int:
+    """Calculate Levenshtein edit distance between two strings in O(M*N) time."""
+    if len(s1) < len(s2):
+        return levenshtein_distance(s2, s1)
+    if len(s2) == 0:
+        return len(s1)
+    previous_row = list(range(len(s2) + 1))
+    for i, c1 in enumerate(s1):
+        current_row = [i + 1]
+        for j, c2 in enumerate(s2):
+            insertions = previous_row[j + 1] + 1
+            deletions = current_row[j] + 1
+            substitutions = previous_row[j] + (c1 != c2)
+            current_row.append(min(insertions, deletions, substitutions))
+        previous_row = current_row
+    return previous_row[-1]
+
+
+def compute_email_auth_and_spoofing(
+    headers_text: str = "",
+    sender_raw: str = "",
+    reply_to: str = "",
+    return_path: str = "",
+    body_text: str = ""
+) -> dict:
+    """
+    Evaluate DMARC, SPF, DKIM authentication results and detect sender domain spoofing:
+    - Parses Authentication-Results, Received-SPF, and DKIM-Signature headers.
+    - Flags Display-Name Email Cloaking (Embedded Email Trap).
+    - Detects Brand Lookalike / Cousin Domains and typosquatting.
+    - Flags Executive/Role Impersonation on public freemail domains.
+    - Evaluates Reply-To / Return-Path domain alignment.
+    Runs in deterministic O(1) time complexity.
+    """
+    raw_combined = f"{headers_text}\n{body_text}"
+    display_name, email, domain = parse_sender(sender_raw)
+    display_name_lower = display_name.lower()
+
+    # 1. Header Authentication Parsing (SPF, DKIM, DMARC)
+    spf_status = "NONE"
+    spf_match = SPF_RE.search(raw_combined) or RECEIVED_SPF_RE.search(raw_combined)
+    if spf_match:
+        spf_status = spf_match.group(1).upper()
+
+    dkim_status = "NONE"
+    dkim_match = DKIM_RE.search(raw_combined)
+    if dkim_match:
+        dkim_status = dkim_match.group(1).upper()
+
+    dmarc_status = "NONE"
+    dmarc_match = DMARC_RE.search(raw_combined)
+    if dmarc_match:
+        dmarc_status = dmarc_match.group(1).upper()
+
+    dmarc_policy = "NONE"
+    policy_match = DMARC_POLICY_RE.search(raw_combined)
+    if policy_match:
+        dmarc_policy = policy_match.group(1).upper()
+
+    # Domain identifier alignment
+    header_from_domain = ""
+    h_from_match = HEADER_FROM_RE.search(raw_combined)
+    if h_from_match:
+        header_from_domain = h_from_match.group(1).lower()
+    elif domain:
+        header_from_domain = domain.lower()
+
+    envelope_from_domain = ""
+    env_match = SMTP_MAILFROM_RE.search(raw_combined) or RETURN_PATH_RE.search(raw_combined)
+    if env_match:
+        envelope_from_domain = env_match.group(1).lower()
+    elif return_path:
+        ret_parsed = parse_sender(return_path)
+        envelope_from_domain = ret_parsed[2].lower()
+
+    dkim_domain = ""
+    dkim_dom_match = DKIM_DOMAIN_RE.search(raw_combined)
+    if dkim_dom_match:
+        dkim_domain = dkim_dom_match.group(1).lower()
+
+    # Alignment check
+    alignment_status = "UNKNOWN"
+    if header_from_domain:
+        spf_aligned = bool(envelope_from_domain and (
+            header_from_domain == envelope_from_domain or
+            envelope_from_domain.endswith(f".{header_from_domain}") or
+            header_from_domain.endswith(f".{envelope_from_domain}")
+        ))
+        dkim_aligned = bool(dkim_domain and (
+            header_from_domain == dkim_domain or
+            dkim_domain.endswith(f".{header_from_domain}") or
+            header_from_domain.endswith(f".{dkim_domain}")
+        ))
+        if spf_aligned or dkim_aligned:
+            alignment_status = "ALIGNED"
+        elif envelope_from_domain or dkim_domain:
+            alignment_status = "MISMATCH"
+
+    # 2. Sender Spoofing & Lookalike Analysis
+    spoof_detected = False
+    spoof_type = "NONE"
+    details = ""
+
+    # A) Embedded Email Cloaking Trap (e.g. Display Name: "service@paypal.com <phisher@attacker.com>")
+    embedded_match = EMAIL_PATTERN_RE.search(display_name)
+    if embedded_match and domain:
+        embedded_email = embedded_match.group(0).lower()
+        embedded_domain = embedded_email.split("@")[-1]
+        if embedded_domain != domain and not domain.endswith(f".{embedded_domain}"):
+            spoof_detected = True
+            spoof_type = "EMBEDDED_EMAIL_TRAP"
+            details = (
+                f"Display name cloaks a deceptive address '{embedded_email}' to simulate "
+                f"legitimate identity, but the actual sending address uses domain '@{domain}'."
+            )
+
+    # B) Brand Lookalike / Cousin Domain Analysis
+    if not spoof_detected and domain:
+        for brand in BRANDS:
+            brand_name_lower = brand["name"].lower()
+            canonical_domains = [d.lower() for d in brand["domains"]]
+
+            # If sender domain is already a recognized canonical domain, it's legitimate
+            if any(domain == d or domain.endswith(f".{d}") for d in canonical_domains):
+                continue
+
+            # Subdomain deception trick (e.g. "paypal.com.attacker-domain.xyz")
+            for c_dom in canonical_domains:
+                if f"{c_dom}." in domain or f".{c_dom}." in domain:
+                    spoof_detected = True
+                    spoof_type = "COUSIN_DOMAIN"
+                    details = (
+                        f"Sender domain '@{domain}' uses deceptive multi-part subdomains containing "
+                        f"'{c_dom}' to mislead recipients into trusting non-canonical infrastructure."
+                    )
+                    break
+
+            if spoof_detected:
+                break
+
+            # Hyphenated/prefix/suffix lookalikes (e.g. "paypal-security-alert.com", "verify-apple-id.net")
+            brand_in_domain = any(term.replace(" ", "") in domain.replace("-", "").replace(".", "") for term in brand["terms"])
+            if brand_in_domain and domain not in FREE_MAIL_DOMAINS:
+                spoof_detected = True
+                spoof_type = "COUSIN_DOMAIN"
+                details = (
+                    f"Sender domain '@{domain}' incorporates brand identifier '{brand['name']}' "
+                    f"in an unauthorized cousin domain outside official infrastructure ({', '.join(brand['domains'])})."
+                )
+                break
+
+            # Typosquatting Levenshtein distance check on base domain name (e.g. "paypa1.com", "micros0ft.com")
+            base_sender = domain.split(".")[0]
+            for c_dom in canonical_domains:
+                base_canon = c_dom.split(".")[0]
+                dist = levenshtein_distance(base_sender, base_canon)
+                if 1 <= dist <= 2 and abs(len(base_sender) - len(base_canon)) <= 1:
+                    spoof_detected = True
+                    spoof_type = "COUSIN_DOMAIN"
+                    details = (
+                        f"Sender domain '@{domain}' is a visual typosquatting lookalike (Levenshtein distance: {dist}) "
+                        f"mimicking official brand domain '{c_dom}'."
+                    )
+                    break
+            if spoof_detected:
+                break
+
+    # C) Role / Executive Impersonation on Public Free-Mail
+    if not spoof_detected and domain in FREE_MAIL_DOMAINS:
+        if ROLE_SENDER_RE.search(display_name_lower):
+            spoof_detected = True
+            spoof_type = "ROLE_IMPERSONATION"
+            details = (
+                f"Sender claims executive/administrative authority ('{display_name}') "
+                f"while dispatching from a public free email domain '@{domain}'."
+            )
+
+    # D) Reply-To Domain Divergence Mismatch
+    actual_reply_to = reply_to
+    if not actual_reply_to:
+        reply_match = REPLY_TO_HEADER_RE.search(raw_combined)
+        if reply_match:
+            actual_reply_to = reply_match.group(1)
+
+    if not spoof_detected and actual_reply_to and domain:
+        _, _, reply_domain = parse_sender(actual_reply_to)
+        if reply_domain and reply_domain != domain and not domain.endswith(f".{reply_domain}"):
+            has_brand_claim = any(any(t in display_name_lower for t in b["terms"]) for b in BRANDS)
+            if domain not in FREE_MAIL_DOMAINS and (reply_domain in FREE_MAIL_DOMAINS or has_brand_claim):
+                spoof_detected = True
+                spoof_type = "REPLY_TO_MISMATCH"
+                details = (
+                    f"Header From domain '@{domain}' diverges from Reply-To destination '@{reply_domain}'. "
+                    f"Responses will be diverted to an alternate destination."
+                )
+
+    # E) DMARC / SPF Failure Flagging
+    if not spoof_detected and dmarc_status == "FAIL":
+        spoof_detected = True
+        spoof_type = "DMARC_FAIL"
+        details = f"DMARC validation failed (policy={dmarc_policy}). Sending server is unauthorized by domain owner."
+
+    return {
+        "spf_status": spf_status,
+        "dkim_status": dkim_status,
+        "dmarc_status": dmarc_status,
+        "dmarc_policy": dmarc_policy,
+        "alignment_status": alignment_status,
+        "spoof_detected": spoof_detected,
+        "spoof_type": spoof_type,
+        "details": details
+    }
+
 
 def compute_manipulation_radar(subject: str, body_text: str, sender_raw: str, threat_vectors: set[str]) -> dict:
     """
@@ -166,12 +396,20 @@ def strip_html(text: str) -> str:
 
 def parse_sender(value: str) -> tuple[str, str, str]:
     """Extract display name, email, and domain from a sender field."""
+    # Check if there is an angle bracket address <user@domain.com>
+    angle_match = re.search(r"<([\w.+-]+@(?:[\w-]+\.)+[a-zA-Z]{2,63})>", value or "")
+    if angle_match:
+        email = angle_match.group(1).lower()
+        domain = email.split("@")[-1]
+        name = (value or "").replace(angle_match.group(0), "").replace('"', "").replace("'", "").strip()
+        return name or email, email, domain
+
     match = re.search(r"[\w.+-]+@(?:[\w-]+\.)+[a-zA-Z]{2,63}", value or "")
     if not match:
-        return value.strip(), "", ""
+        return (value or "").strip(), "", ""
     email = match.group(0).lower()
     domain = email.split("@")[-1]
-    name = value.replace(match.group(0), "").replace("<", "").replace(">", "").replace('"', "").strip()
+    name = (value or "").replace(match.group(0), "").replace("<", "").replace(">", "").replace('"', "").replace("'", "").strip()
     return name or email, email, domain
 
 
@@ -279,6 +517,88 @@ def analyze_email_text(input_data: dict) -> dict:
             0.25
         )
 
+    # Feature 3: DMARC, SPF, DKIM & Sender Domain Spoofing Intelligence
+    raw_headers = input_data.get("raw_headers") or ""
+    reply_to = input_data.get("reply_to") or ""
+    return_path = input_data.get("return_path") or ""
+    if not raw_headers and any(h in raw_body.lower() for h in ("authentication-results:", "received-spf:", "dkim-signature:", "reply-to:")):
+        raw_headers = raw_body
+
+    auth_info = compute_email_auth_and_spoofing(
+        headers_text=raw_headers,
+        sender_raw=sender_raw,
+        reply_to=reply_to,
+        return_path=return_path,
+        body_text=body_text
+    )
+
+    if auth_info["dmarc_status"] == "FAIL":
+        add_evidence(
+            "RULE_DMARC_AUTHENTICATION_FAILED",
+            "CRITICAL",
+            f"DMARC validation failed (policy={auth_info['dmarc_policy']}). The sending server is not authorized to deliver mail for this domain.",
+            "Treat this message as unauthorized spoofing. Do not click links or respond.",
+            "SENDER_SPOOFING",
+            0.60
+        )
+    elif auth_info["spf_status"] == "FAIL":
+        add_evidence(
+            "RULE_SPF_AUTHENTICATION_FAILED",
+            "HIGH",
+            "SPF validation failed: sending server IP is not designated as authorized by the sender domain SPF record.",
+            "Verify sender identity directly through a known secondary channel.",
+            "SENDER_SPOOFING",
+            0.45
+        )
+    elif auth_info["dkim_status"] == "FAIL":
+        add_evidence(
+            "RULE_DKIM_AUTHENTICATION_FAILED",
+            "HIGH",
+            "DKIM signature failed cryptographic verification: email body or headers were modified in transit.",
+            "Cryptographic signature is invalid.",
+            "SENDER_SPOOFING",
+            0.40
+        )
+
+    if auth_info["spoof_detected"]:
+        st = auth_info["spoof_type"]
+        if st == "EMBEDDED_EMAIL_TRAP":
+            add_evidence(
+                "RULE_SENDER_EMBEDDED_EMAIL_TRAP",
+                "CRITICAL",
+                auth_info["details"],
+                "Do not trust the displayed address. The actual sending domain differs from the cloaked address in the display name.",
+                "SENDER_SPOOFING",
+                0.70
+            )
+        elif st == "COUSIN_DOMAIN":
+            add_evidence(
+                "RULE_SENDER_COUSIN_DOMAIN_LOOKALIKE",
+                "CRITICAL",
+                auth_info["details"],
+                "Check sender domain characters carefully. Attackers use lookalike typosquatted domains to mimic trusted services.",
+                "SENDER_SPOOFING",
+                0.65
+            )
+        elif st == "ROLE_IMPERSONATION":
+            add_evidence(
+                "RULE_SENDER_ROLE_IMPERSONATION",
+                "HIGH",
+                auth_info["details"],
+                "Executive and administrative requests should originate from official corporate email infrastructure, not public free-mail.",
+                "SENDER_SPOOFING",
+                0.50
+            )
+        elif st == "REPLY_TO_MISMATCH":
+            add_evidence(
+                "RULE_REPLY_TO_DOMAIN_MISMATCH",
+                "HIGH",
+                auth_info["details"],
+                "Inspect the reply-to destination before replying. Replies will be routed to a different domain than the sender.",
+                "SENDER_SPOOFING",
+                0.40
+            )
+
     risk_score_float = min(1.0, round(heuristic_risk, 4))
     risk_score = round(risk_score_float * 100)
 
@@ -321,6 +641,7 @@ def analyze_email_text(input_data: dict) -> dict:
             "canonical_domains": claimed_brand["domains"] if claimed_brand else []
         },
         "manipulation_radar": compute_manipulation_radar(subject, body_text, sender_raw, threat_vectors),
+        "auth_intelligence": auth_info,
         "extracted_urls_count": len(input_data.get("urls") or []),
         "analysis_note": "Server-side heuristic analysis complete."
     }

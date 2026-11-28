@@ -371,6 +371,38 @@
         <div class="radar-tags-row" id="radarTagsRow" style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px;"></div>
       </div>
 
+      <!-- Sender Authentication & Spoofing Radar Card (Feature 3) -->
+      <div class="intel-card auth-spoofing-card" id="authSpoofingCard" style="display: none; border-left: 3px solid #38bdf8;">
+        <div class="card-header-row">
+          <div class="card-header-title">
+            <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+            </svg>
+            <span>Sender Authentication & Spoofing Radar</span>
+          </div>
+          <span class="intel-badge" id="authOverallBadge" style="background: rgba(56, 189, 248, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.4);">UNVERIFIED</span>
+        </div>
+
+        <div class="auth-grid" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0;">
+          <div class="auth-pill-box" style="background: rgba(30, 41, 59, 0.6); padding: 6px 8px; border-radius: 6px; text-align: center; border: 1px solid #334155;">
+            <div style="font-size: 10px; color: #94a3b8; font-weight: 600;">SPF RECORD</div>
+            <div id="authSpfVal" style="font-size: 11px; font-weight: 700; color: #cbd5e1; margin-top: 2px;">NONE</div>
+          </div>
+          <div class="auth-pill-box" style="background: rgba(30, 41, 59, 0.6); padding: 6px 8px; border-radius: 6px; text-align: center; border: 1px solid #334155;">
+            <div style="font-size: 10px; color: #94a3b8; font-weight: 600;">DKIM CRYPTO</div>
+            <div id="authDkimVal" style="font-size: 11px; font-weight: 700; color: #cbd5e1; margin-top: 2px;">NONE</div>
+          </div>
+          <div class="auth-pill-box" style="background: rgba(30, 41, 59, 0.6); padding: 6px 8px; border-radius: 6px; text-align: center; border: 1px solid #334155;">
+            <div style="font-size: 10px; color: #94a3b8; font-weight: 600;">DMARC POLICY</div>
+            <div id="authDmarcVal" style="font-size: 11px; font-weight: 700; color: #cbd5e1; margin-top: 2px;">NONE</div>
+          </div>
+        </div>
+
+        <div class="auth-detail-box" id="authSpoofDetail" style="font-size: 11.5px; color: #cbd5e1; margin-top: 4px; line-height: 1.4; padding: 6px 8px; border-radius: 6px; background: rgba(15, 23, 42, 0.4);">
+          Sender alignment and authentication status.
+        </div>
+      </div>
+
       <!-- Direct Safety Feedback Card -->
       <div class="feedback-card" id="directFeedbackCard" style="display: none;">
         <div class="feedback-card-header">

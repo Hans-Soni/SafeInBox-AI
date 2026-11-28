@@ -65,6 +65,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   el.radarCredentialVal    = document.getElementById("radarCredentialVal");
   el.radarCredentialFill   = document.getElementById("radarCredentialFill");
   el.radarTagsRow          = document.getElementById("radarTagsRow");
+  el.authSpoofingCard      = document.getElementById("authSpoofingCard");
+  el.authOverallBadge      = document.getElementById("authOverallBadge");
+  el.authSpfVal            = document.getElementById("authSpfVal");
+  el.authDkimVal           = document.getElementById("authDkimVal");
+  el.authDmarcVal          = document.getElementById("authDmarcVal");
+  el.authSpoofDetail       = document.getElementById("authSpoofDetail");
   el.directFeedbackCard  = document.getElementById("directFeedbackCard");
   el.directFeedbackBtns  = document.getElementById("directFeedbackBtns");
   el.directFeedbackMsg   = document.getElementById("directFeedbackMsg");
@@ -2841,6 +2847,7 @@ async function scanBatchLinks(links) {
   el.companyIntelCard.style.display   = "none";
   if (el.communityIntelCard) el.communityIntelCard.style.display = "none";
   if (el.manipulationRadarCard) el.manipulationRadarCard.style.display = "none";
+  if (el.authSpoofingCard) el.authSpoofingCard.style.display = "none";
 
   el.scanProgressContainer.style.display = "flex";
   el.scanProgressFill.style.width = "0%";
@@ -3321,6 +3328,89 @@ function updateCommunityIntelDisplay(community) {
 
   const radarPayload = res.manipulation_radar || (typeof EmailTextParser !== "undefined" && typeof EmailTextParser.computeManipulationRadar === "function" ? EmailTextParser.computeManipulationRadar(res.subject || "", res.body_text || res.text || "", res.sender_email || "", res.threat_vectors || []) : null);
   updateManipulationRadarDisplay(radarPayload);
+
+  // Sender Authentication & Spoofing Radar Card (Feature 3)
+  function updateAuthSpoofingDisplay(auth) {
+    if (!el.authSpoofingCard) return;
+    const isEmail = res && (res.target_type === "EMAIL" || Boolean(res.auth_intelligence || auth));
+    if (!isEmail || !auth) {
+      el.authSpoofingCard.style.display = "none";
+      return;
+    }
+
+    el.authSpoofingCard.style.display = "flex";
+    const spf = (auth.spf_status || "NONE").toUpperCase();
+    const dkim = (auth.dkim_status || "NONE").toUpperCase();
+    const dmarc = (auth.dmarc_status || "NONE").toUpperCase();
+
+    if (el.authSpfVal) {
+      el.authSpfVal.textContent = spf;
+      el.authSpfVal.style.color = spf === "PASS" ? "var(--safe-green)" : spf === "FAIL" ? "#ff6b7d" : "#fbbf24";
+    }
+    if (el.authDkimVal) {
+      el.authDkimVal.textContent = dkim;
+      el.authDkimVal.style.color = dkim === "PASS" ? "var(--safe-green)" : dkim === "FAIL" ? "#ff6b7d" : "#fbbf24";
+    }
+    if (el.authDmarcVal) {
+      el.authDmarcVal.textContent = dmarc;
+      el.authDmarcVal.style.color = dmarc === "PASS" ? "var(--safe-green)" : dmarc === "FAIL" ? "#ff6b7d" : "#fbbf24";
+    }
+
+    if (el.authOverallBadge) {
+      if (auth.spoof_detected || dmarc === "FAIL") {
+        el.authOverallBadge.textContent = auth.spoof_type === "EMBEDDED_EMAIL_TRAP" ? "CLOAKED SPOOF"
+          : auth.spoof_type === "COUSIN_DOMAIN" ? "LOOKALIKE DOMAIN"
+          : auth.spoof_type === "ROLE_IMPERSONATION" ? "ROLE SPOOF"
+          : auth.spoof_type === "REPLY_TO_MISMATCH" ? "REPLY-TO DIVERGENCE"
+          : "AUTH FAILED";
+        el.authOverallBadge.className = "intel-badge mismatch";
+        el.authOverallBadge.style.background = "rgba(239, 68, 68, 0.2)";
+        el.authOverallBadge.style.color = "#fca5a5";
+        el.authOverallBadge.style.borderColor = "rgba(239, 68, 68, 0.5)";
+        el.authSpoofingCard.style.borderLeftColor = "#ef4444";
+      } else if (dmarc === "PASS" && spf === "PASS" && dkim === "PASS") {
+        el.authOverallBadge.textContent = "AUTHENTICATED";
+        el.authOverallBadge.className = "intel-badge verified";
+        el.authOverallBadge.style.background = "rgba(16, 185, 129, 0.15)";
+        el.authOverallBadge.style.color = "#6ee7b7";
+        el.authOverallBadge.style.borderColor = "rgba(16, 185, 129, 0.4)";
+        el.authSpoofingCard.style.borderLeftColor = "#10b981";
+      } else if (auth.alignment_status === "MISMATCH") {
+        el.authOverallBadge.textContent = "ALIGNMENT MISMATCH";
+        el.authOverallBadge.className = "intel-badge";
+        el.authOverallBadge.style.background = "rgba(245, 158, 11, 0.2)";
+        el.authOverallBadge.style.color = "#fcd34d";
+        el.authOverallBadge.style.borderColor = "rgba(245, 158, 11, 0.5)";
+        el.authSpoofingCard.style.borderLeftColor = "#f59e0b";
+      } else {
+        el.authOverallBadge.textContent = "UNVERIFIED";
+        el.authOverallBadge.className = "intel-badge";
+        el.authOverallBadge.style.background = "rgba(148, 163, 184, 0.15)";
+        el.authOverallBadge.style.color = "#cbd5e1";
+        el.authOverallBadge.style.borderColor = "rgba(148, 163, 184, 0.3)";
+        el.authSpoofingCard.style.borderLeftColor = "#38bdf8";
+      }
+    }
+
+    if (el.authSpoofDetail) {
+      if (auth.spoof_detected && auth.details) {
+        el.authSpoofDetail.textContent = `🚨 ${auth.details}`;
+        el.authSpoofDetail.style.color = "#ff6b7d";
+      } else if (dmarc === "PASS") {
+        el.authSpoofDetail.textContent = `✓ Sender domain successfully passed DMARC, SPF, and DKIM verification (Alignment: ${auth.alignment_status}).`;
+        el.authSpoofDetail.style.color = "var(--safe-green)";
+      } else if (auth.alignment_status === "MISMATCH") {
+        el.authSpoofDetail.textContent = `⚠️ Header From domain does not align with envelope MailFrom or DKIM signing domain.`;
+        el.authSpoofDetail.style.color = "var(--warning-amber)";
+      } else {
+        el.authSpoofDetail.textContent = "Sender domain has no strict authentication records published in headers; scrutiny advised.";
+        el.authSpoofDetail.style.color = "#cbd5e1";
+      }
+    }
+  }
+
+  const authPayload = res.auth_intelligence || (typeof EmailTextParser !== "undefined" && typeof EmailTextParser.computeEmailAuthAndSpoofing === "function" ? EmailTextParser.computeEmailAuthAndSpoofing(res.raw_headers || "", res.sender || res.sender_email || "", res.reply_to || "", res.return_path || "", res.body_text || res.text || "") : null);
+  updateAuthSpoofingDisplay(authPayload);
 
   // Remediation Card
   el.remediationText.textContent = res.recommended_action || "Standard security scrutiny applies.";

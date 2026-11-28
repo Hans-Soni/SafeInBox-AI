@@ -150,6 +150,7 @@ async def scan_email(
         analysis_note=result["analysis_note"],
         community_intel=community_intel,
         manipulation_radar=result.get("manipulation_radar"),
+        auth_intelligence=result.get("auth_intelligence"),
         latency_ms=round(elapsed, 2)
     )
 

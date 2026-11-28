@@ -35,6 +35,18 @@ class ManipulationRadar(BaseModel):
     radar_summary: str = ""
 
 
+class EmailAuthStatus(BaseModel):
+    """SPF, DKIM, DMARC, and domain alignment intelligence (Feature 3)."""
+    spf_status: str = "NONE"
+    dkim_status: str = "NONE"
+    dmarc_status: str = "NONE"
+    dmarc_policy: str = "NONE"
+    alignment_status: str = "UNKNOWN"
+    spoof_detected: bool = False
+    spoof_type: str = "NONE"
+    details: str = ""
+
+
 class EmailScanRequest(BaseModel):
     """Email threat scan request payload."""
     sender: str = Field(default="", max_length=512)
@@ -46,6 +58,9 @@ class EmailScanRequest(BaseModel):
     body: str = Field(default="", max_length=1_000_000)
     urls: list[str] | None = Field(default_factory=list, max_length=100)
     qr_codes: list[str] | None = Field(default_factory=list, max_length=20)
+    raw_headers: str | None = Field(default=None, max_length=65_536)
+    reply_to: str | None = Field(default=None, max_length=512)
+    return_path: str | None = Field(default=None, max_length=512)
 
 
 class EmailScanResponse(BaseModel):
@@ -65,5 +80,6 @@ class EmailScanResponse(BaseModel):
     analysis_note: str = ""
     community_intel: CommunityIntelResponse | None = None
     manipulation_radar: ManipulationRadar | None = None
+    auth_intelligence: EmailAuthStatus | None = None
     latency_ms: float
 

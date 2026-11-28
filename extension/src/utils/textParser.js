@@ -22,6 +22,17 @@
   const COERCION_RE = /\b(?:legal action|police report|law enforcement|account termination|permanently deleted|arrest warrant|immediately or else|avoid prosecution)\b/gi;
   const AUTHORITY_EXEC_RE = /\b(?:executive (?:board|committee|office)|chief executive|c-suite|cfo|ceo|coo|director|managing partner|human resources|hr department|security operations|compliance officer|internal audit|mandatory compliance)\b/i;
   const AUTHORITY_CONFIDENTIAL_RE = /\b(?:strictly confidential|keep this (?:private|between us)|do not (?:discuss|share|forward|mention)|private matter|handle immediately|handle discreetly)\b/i;
+  const SPF_RE = /\bspf=(pass|fail|softfail|neutral|none|temperror|permerror)\b/i;
+  const RECEIVED_SPF_RE = /Received-SPF:\s*(pass|fail|softfail|neutral|none|temperror|permerror)\b/i;
+  const DKIM_RE = /\bdkim=(pass|fail|neutral|none|temperror|permerror)\b/i;
+  const DMARC_RE = /\bdmarc=(pass|fail|none|temperror|permerror)\b/i;
+  const DMARC_POLICY_RE = /\bp=(reject|quarantine|none)\b/i;
+  const HEADER_FROM_RE = /header\.from=([\w.-]+)/i;
+  const SMTP_MAILFROM_RE = /smtp\.mailfrom=[\w.+-]+@([\w.-]+)/i;
+  const RETURN_PATH_RE = /Return-Path:\s*<[\w.+-]+@([\w.-]+)>/i;
+  const REPLY_TO_HEADER_RE = /Reply-To:\s*(?:[^<\r\n]*<[\w.+-]+@([\w.-]+)>|[\w.+-]+@([\w.-]+))/i;
+  const DKIM_DOMAIN_RE = /(?:header\.i=@?|d=)([\w.-]+)/i;
+  const ROLE_SENDER_RE = /\b(?:chief executive|ceo|cfo|coo|president|director|executive office|it helpdesk|it support|helpdesk|administrator|security team|compliance officer|human resources|hr department|payroll|accounting)\b/i;
   const EMAIL_RE = /[\w.+-]+@(?:[\w-]+\.)+[a-z]{2,63}/i;
   const TOKEN_RE = /\[URL\]|\[IP\]|\[MONEY\]|[a-z]+(?:'[a-z]+)?|\d+|[^\s]/gi;
   const DEFAULT_MAX_TOKENS = 512;
@@ -69,11 +80,19 @@
   }
 
   function parseSender(value) {
-    const emailMatch = String(value || "").match(EMAIL_RE);
-    if (!emailMatch) return { displayName: String(value || "").trim(), email: "", domain: "" };
+    const str = String(value || "");
+    const angleMatch = str.match(/<([\w.+-]+@(?:[\w-]+\.)+[a-z]{2,63})>/i);
+    if (angleMatch) {
+      const email = angleMatch[1].toLowerCase();
+      const domain = email.slice(email.lastIndexOf("@") + 1);
+      const displayName = str.replace(angleMatch[0], "").replace(/["']/g, "").trim();
+      return { displayName: displayName || email, email, domain };
+    }
+    const emailMatch = str.match(EMAIL_RE);
+    if (!emailMatch) return { displayName: str.trim(), email: "", domain: "" };
     const email = emailMatch[0].toLowerCase();
     return {
-      displayName: String(value).replace(emailMatch[0], "").replace(/[<>"]/g, "").trim(),
+      displayName: str.replace(emailMatch[0], "").replace(/[<>"']/g, "").trim(),
       email,
       domain: email.slice(email.lastIndexOf("@") + 1)
     };
@@ -185,6 +204,188 @@
       cognitive_load_level: cognitiveLoadLevel,
       detected_tactics: detectedTactics,
       radar_summary: radarSummary
+    };
+  }
+
+  function levenshteinDistance(s1, s2) {
+    if (s1.length < s2.length) return levenshteinDistance(s2, s1);
+    if (s2.length === 0) return s1.length;
+    let previousRow = Array.from({ length: s2.length + 1 }, (_, i) => i);
+    for (let i = 0; i < s1.length; i++) {
+      const currentRow = [i + 1];
+      for (let j = 0; j < s2.length; j++) {
+        const insertions = previousRow[j + 1] + 1;
+        const deletions = currentRow[j] + 1;
+        const substitutions = previousRow[j] + (s1[i] !== s2[j] ? 1 : 0);
+        currentRow.push(Math.min(insertions, deletions, substitutions));
+      }
+      previousRow = currentRow;
+    }
+    return previousRow[previousRow.length - 1];
+  }
+
+  function computeEmailAuthAndSpoofing(headersText = "", senderRaw = "", replyTo = "", returnPath = "", bodyText = "") {
+    const rawCombined = `${headersText}\n${bodyText}`;
+    const parsed = parseSender(senderRaw);
+    const displayName = parsed.displayName;
+    const domain = parsed.domain ? parsed.domain.toLowerCase() : "";
+    const displayNameLower = displayName.toLowerCase();
+
+    // 1. Header Authentication Parsing (SPF, DKIM, DMARC)
+    let spfStatus = "NONE";
+    const spfMatch = rawCombined.match(SPF_RE) || rawCombined.match(RECEIVED_SPF_RE);
+    if (spfMatch) spfStatus = spfMatch[1].toUpperCase();
+
+    let dkimStatus = "NONE";
+    const dkimMatch = rawCombined.match(DKIM_RE);
+    if (dkimMatch) dkimStatus = dkimMatch[1].toUpperCase();
+
+    let dmarcStatus = "NONE";
+    const dmarcMatch = rawCombined.match(DMARC_RE);
+    if (dmarcMatch) dmarcStatus = dmarcMatch[1].toUpperCase();
+
+    let dmarcPolicy = "NONE";
+    const policyMatch = rawCombined.match(DMARC_POLICY_RE);
+    if (policyMatch) dmarcPolicy = policyMatch[1].toUpperCase();
+
+    // Domain identifier alignment
+    let headerFromDomain = "";
+    const hFromMatch = rawCombined.match(HEADER_FROM_RE);
+    if (hFromMatch) headerFromDomain = hFromMatch[1].toLowerCase();
+    else if (domain) headerFromDomain = domain;
+
+    let envelopeFromDomain = "";
+    const envMatch = rawCombined.match(SMTP_MAILFROM_RE) || rawCombined.match(RETURN_PATH_RE);
+    if (envMatch) envelopeFromDomain = envMatch[1].toLowerCase();
+    else if (returnPath) envelopeFromDomain = parseSender(returnPath).domain.toLowerCase();
+
+    let dkimDomain = "";
+    const dkimDomMatch = rawCombined.match(DKIM_DOMAIN_RE);
+    if (dkimDomMatch) dkimDomain = dkimDomMatch[1].toLowerCase();
+
+    // Alignment check
+    let alignmentStatus = "UNKNOWN";
+    if (headerFromDomain) {
+      const spfAligned = Boolean(envelopeFromDomain && (
+        headerFromDomain === envelopeFromDomain ||
+        envelopeFromDomain.endsWith(`.${headerFromDomain}`) ||
+        headerFromDomain.endsWith(`.${envelopeFromDomain}`)
+      ));
+      const dkimAligned = Boolean(dkimDomain && (
+        headerFromDomain === dkimDomain ||
+        dkimDomain.endsWith(`.${headerFromDomain}`) ||
+        headerFromDomain.endsWith(`.${dkimDomain}`)
+      ));
+      if (spfAligned || dkimAligned) {
+        alignmentStatus = "ALIGNED";
+      } else if (envelopeFromDomain || dkimDomain) {
+        alignmentStatus = "MISMATCH";
+      }
+    }
+
+    // 2. Sender Spoofing & Lookalike Analysis
+    let spoofDetected = false;
+    let spoofType = "NONE";
+    let details = "";
+
+    // A) Embedded Email Cloaking Trap (e.g. Display Name: "service@paypal.com <phisher@attacker.com>")
+    const embeddedMatch = displayName.match(EMAIL_RE);
+    if (embeddedMatch && domain) {
+      const embeddedEmail = embeddedMatch[0].toLowerCase();
+      const embeddedDomain = embeddedEmail.slice(embeddedEmail.lastIndexOf("@") + 1);
+      if (embeddedDomain !== domain && !domain.endsWith(`.${embeddedDomain}`)) {
+        spoofDetected = true;
+        spoofType = "EMBEDDED_EMAIL_TRAP";
+        details = `Display name cloaks a deceptive address '${embeddedEmail}' to simulate legitimate identity, but the actual sending address uses domain '@${domain}'.`;
+      }
+    }
+
+    // B) Brand Lookalike / Cousin Domain Analysis
+    if (!spoofDetected && domain) {
+      for (const brand of BRANDS) {
+        const canonicalDomains = brand.domains.map((d) => d.toLowerCase());
+        if (canonicalDomains.some((d) => domain === d || domain.endsWith(`.${d}`))) {
+          continue;
+        }
+
+        // Subdomain deception trick (e.g. "paypal.com.attacker-domain.xyz")
+        for (const cDom of canonicalDomains) {
+          if (domain.includes(`${cDom}.`) || domain.includes(`.${cDom}.`)) {
+            spoofDetected = true;
+            spoofType = "COUSIN_DOMAIN";
+            details = `Sender domain '@${domain}' uses deceptive multi-part subdomains containing '${cDom}' to mislead recipients into trusting non-canonical infrastructure.`;
+            break;
+          }
+        }
+        if (spoofDetected) break;
+
+        // Hyphenated/prefix/suffix lookalikes (e.g. "paypal-security-alert.com")
+        const brandInDomain = brand.terms.some((term) => domain.replace(/[-.]/g, "").includes(term.replace(/\s+/g, "")));
+        if (brandInDomain && !FREE_MAIL_DOMAINS.has(domain)) {
+          spoofDetected = true;
+          spoofType = "COUSIN_DOMAIN";
+          details = `Sender domain '@${domain}' incorporates brand identifier '${brand.name}' in an unauthorized cousin domain outside official infrastructure (${brand.domains.join(", ")}).`;
+          break;
+        }
+
+        // Typosquatting Levenshtein distance check
+        const baseSender = domain.split(".")[0];
+        for (const cDom of canonicalDomains) {
+          const baseCanon = cDom.split(".")[0];
+          const dist = levenshteinDistance(baseSender, baseCanon);
+          if (dist >= 1 && dist <= 2 && Math.abs(baseSender.length - baseCanon.length) <= 1) {
+            spoofDetected = true;
+            spoofType = "COUSIN_DOMAIN";
+            details = `Sender domain '@${domain}' is a visual typosquatting lookalike (Levenshtein distance: ${dist}) mimicking official brand domain '${cDom}'.`;
+            break;
+          }
+        }
+        if (spoofDetected) break;
+      }
+    }
+
+    // C) Role / Executive Impersonation on Public Free-Mail
+    if (!spoofDetected && domain && FREE_MAIL_DOMAINS.has(domain)) {
+      if (ROLE_SENDER_RE.test(displayNameLower)) {
+        spoofDetected = true;
+        spoofType = "ROLE_IMPERSONATION";
+        details = `Sender claims executive/administrative authority ('${displayName}') while dispatching from a public free email domain '@${domain}'.`;
+      }
+    }
+
+    // D) Reply-To Domain Divergence Mismatch
+    let actualReplyTo = replyTo;
+    if (!actualReplyTo) {
+      const replyMatch = rawCombined.match(REPLY_TO_HEADER_RE);
+      if (replyMatch) actualReplyTo = replyMatch[1] || replyMatch[2];
+    }
+    if (!spoofDetected && actualReplyTo && domain) {
+      const replyDomain = parseSender(actualReplyTo).domain.toLowerCase();
+      if (replyDomain && replyDomain !== domain && !domain.endsWith(`.${replyDomain}`)) {
+        if (!FREE_MAIL_DOMAINS.has(domain) && (FREE_MAIL_DOMAINS.has(replyDomain) || BRANDS.some((b) => b.terms.some((t) => displayNameLower.includes(t))))) {
+          spoofDetected = true;
+          spoofType = "REPLY_TO_MISMATCH";
+          details = `Header From domain '@${domain}' diverges from Reply-To destination '@${replyDomain}'. Responses will be diverted to an alternate destination.`;
+        }
+      }
+    }
+
+    // E) DMARC / SPF Failure Flagging
+    if (!spoofDetected && dmarcStatus === "FAIL") {
+      spoofDetected = true;
+      spoofType = "DMARC_FAIL";
+      details = `DMARC validation failed (policy=${dmarcPolicy}). Sending server is unauthorized by domain owner.`;
+    }
+
+    return {
+      spf_status: spfStatus,
+      dkim_status: dkimStatus,
+      dmarc_status: dmarcStatus,
+      dmarc_policy: dmarcPolicy,
+      alignment_status: alignmentStatus,
+      spoof_detected: spoofDetected,
+      spoof_type: spoofType,
+      details
     };
   }
 
@@ -316,6 +517,86 @@
       heuristicRisk += 0.25;
     }
 
+    // Feature 3: DMARC, SPF, DKIM & Sender Domain Spoofing Intelligence
+    const rawHeaders = input.raw_headers || (typeof rawText === "string" && (rawText.includes("Authentication-Results:") || rawText.includes("Received-SPF:") || rawText.includes("Reply-To:")) ? rawText : "");
+    const replyToValue = input.reply_to || parseHeader(rawText, "Reply-To");
+    const returnPathValue = input.return_path || parseHeader(rawText, "Return-Path");
+
+    const authInfo = computeEmailAuthAndSpoofing(rawHeaders, senderValue, replyToValue, returnPathValue, bodyText);
+
+    if (authInfo.dmarc_status === "FAIL") {
+      vectors.add("SENDER_SPOOFING");
+      findings.push(makeFinding(
+        "RULE_DMARC_AUTHENTICATION_FAILED",
+        "CRITICAL",
+        `DMARC validation failed (policy=${authInfo.dmarc_policy}). The sending server is not authorized to deliver mail for this domain.`,
+        "Treat this message as unauthorized spoofing. Do not click links or respond.",
+        "SENDER_SPOOFING"
+      ));
+      heuristicRisk += 0.60;
+    } else if (authInfo.spf_status === "FAIL") {
+      vectors.add("SENDER_SPOOFING");
+      findings.push(makeFinding(
+        "RULE_SPF_AUTHENTICATION_FAILED",
+        "HIGH",
+        "SPF validation failed: sending server IP is not designated as authorized by the sender domain SPF record.",
+        "Verify sender identity directly through a known secondary channel.",
+        "SENDER_SPOOFING"
+      ));
+      heuristicRisk += 0.45;
+    } else if (authInfo.dkim_status === "FAIL") {
+      vectors.add("SENDER_SPOOFING");
+      findings.push(makeFinding(
+        "RULE_DKIM_AUTHENTICATION_FAILED",
+        "HIGH",
+        "DKIM signature failed cryptographic verification: email body or headers were modified in transit.",
+        "Cryptographic signature is invalid.",
+        "SENDER_SPOOFING"
+      ));
+      heuristicRisk += 0.40;
+    }
+
+    if (authInfo.spoof_detected) {
+      vectors.add("SENDER_SPOOFING");
+      if (authInfo.spoof_type === "EMBEDDED_EMAIL_TRAP") {
+        findings.push(makeFinding(
+          "RULE_SENDER_EMBEDDED_EMAIL_TRAP",
+          "CRITICAL",
+          authInfo.details,
+          "Do not trust the displayed address. The actual sending domain differs from the cloaked address in the display name.",
+          "SENDER_SPOOFING"
+        ));
+        heuristicRisk += 0.70;
+      } else if (authInfo.spoof_type === "COUSIN_DOMAIN") {
+        findings.push(makeFinding(
+          "RULE_SENDER_COUSIN_DOMAIN_LOOKALIKE",
+          "CRITICAL",
+          authInfo.details,
+          "Check sender domain characters carefully. Attackers use lookalike typosquatted domains to mimic trusted services.",
+          "SENDER_SPOOFING"
+        ));
+        heuristicRisk += 0.65;
+      } else if (authInfo.spoof_type === "ROLE_IMPERSONATION") {
+        findings.push(makeFinding(
+          "RULE_SENDER_ROLE_IMPERSONATION",
+          "HIGH",
+          authInfo.details,
+          "Executive and administrative requests should originate from official corporate email infrastructure, not public free-mail.",
+          "SENDER_SPOOFING"
+        ));
+        heuristicRisk += 0.50;
+      } else if (authInfo.spoof_type === "REPLY_TO_MISMATCH") {
+        findings.push(makeFinding(
+          "RULE_REPLY_TO_DOMAIN_MISMATCH",
+          "HIGH",
+          authInfo.details,
+          "Inspect the reply-to destination before replying. Replies will be routed to a different domain than the sender.",
+          "SENDER_SPOOFING"
+        ));
+        heuristicRisk += 0.40;
+      }
+    }
+
     const normalizedText = [
       normalizedSubject && `subject: ${normalizedSubject}`,
       normalizedSender && `sender: ${normalizedSender}`,
@@ -352,6 +633,7 @@
         canonical_domains: claimedBrand ? claimedBrand.domains : []
       },
       manipulation_radar: computeManipulationRadar(subject, bodyText, senderValue, vectors),
+      auth_intelligence: authInfo,
       extracted_urls_count: urls.length,
       urls_analyzed: [],
       risk_level: level,
@@ -483,7 +765,7 @@
     return chunks;
   }
 
-  const api = { analyzeEmailText, computeManipulationRadar, maskSensitiveTokens, splitIntoChunks, stripHtml, wordPieceTokenize, wordPieceTokenizeChunks };
+  const api = { analyzeEmailText, computeEmailAuthAndSpoofing, computeManipulationRadar, maskSensitiveTokens, splitIntoChunks, stripHtml, wordPieceTokenize, wordPieceTokenizeChunks };
   root.EmailTextParser = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : self);

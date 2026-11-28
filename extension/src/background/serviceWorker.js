@@ -945,7 +945,10 @@ async function analyzeEmailAndRespond(input) {
             body: email.body || email.text || "",
             sender: email.sender || "",
             urls: email.urls || [],
-            qr_codes: email.qr_codes || []
+            qr_codes: email.qr_codes || [],
+            raw_headers: email.raw_headers || "",
+            reply_to: email.reply_to || "",
+            return_path: email.return_path || ""
           }),
           signal: controller ? controller.signal : undefined
         });
@@ -990,6 +993,9 @@ async function analyzeEmailAndRespond(input) {
         }
         if (cloudData.manipulation_radar) {
           result.manipulation_radar = cloudData.manipulation_radar;
+        }
+        if (cloudData.auth_intelligence) {
+          result.auth_intelligence = cloudData.auth_intelligence;
         }
         if (Array.isArray(cloudData.qr_codes_analyzed) && cloudData.qr_codes_analyzed.length > 0) {
           result.qr_codes_analyzed = cloudData.qr_codes_analyzed;
