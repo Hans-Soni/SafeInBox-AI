@@ -41,6 +41,33 @@
 
 ## Change log
 
+### 2026-11-30 — All-Features Security Summary Breakdown in Side Panel
+
+- **All-Features Security Breakdown Dashboard (`extension/sidepanel.html`)**:
+  - Integrated a centralized, multi-engine overview card (`#featuresSummaryCard`) directly into the primary **Summary tab** (`#tab-summary`), positioned prominently below the primary risk gauge verdict card.
+  - Features 6 individual, high-contrast security rows summarizing verdicts, metrics, and threat signals across all core security features:
+    - **Feature 1: Core AI Threat Engine**: Displays text heuristics, URL average, attachment risk, composite score, and ONNX Web/heuristics engine status.
+    - **Feature 2: Inline QR & Quishing Defense**: Highlights intercepted QR counts, safe vs malicious targets, decoded URL previews, and mobile bypass alert status.
+    - **Feature 3: Sender Authentication & Spoofing Radar**: Displays DMARC, SPF, and DKIM verification results, alignment status, and flags for display-name cloaking, lookalike/cousin domains, role impersonation, or reply-to divergence.
+    - **Feature 4: Psychological Coercion & Urgency Radar**: Summarizes cognitive pressure levels (Low, Moderate, High, Severe) with breakdowns of urgency, authority coercion, financial hooks, and credential harvesting cues.
+    - **Feature 5: Shortlink & Redirect Chain Unroller**: Shows audited link count, shortened URL detection, unrolled redirect hop count, landing destinations, and SSRF defense status.
+    - **Feature 6: Attachment Threat Inspector**: Audits file counts, flagging double-extension traps (`.pdf.exe`), RTLO Unicode disguises (`\u202E`), scripts, executables, disk images, and macro documents.
+  - Interactive drill-down navigation: Each feature row and inspect button (`data-switch-tab`) allows 1-click seamless switching from the Summary tab directly into the dedicated deep-dive view (`#tab-url`, `#tab-context`, or `#tab-attachments`).
+- **Dynamic Multi-Feature Aggregator (`extension/src/ui/sidepanelController.js`)**:
+  - Implemented `updateAllFeaturesSummary(scanRes, authData, radarData, qrData, attData)` inside `renderResults`.
+  - Caches all feature summary elements in `el` upon initialization.
+  - Dynamically synthesizes status badges (`.feat-badge.verified`, `.feat-badge.mismatch`, `.feat-badge.warning`, `.feat-badge.unrolled`, `.feat-badge.quishing-safe`, `.feat-badge.neutral`) and summary text for email scans, standalone URL checks, and attachment audits.
+  - Wired tab switching delegator on `#featuresSummaryList` to handle clicks on either the jump button or the feature row.
+- **Side Panel Design System Styling (`extension/src/ui/sidepanel.css`)**:
+  - Added modern, glassmorphic dark-theme styles for `.features-summary-card`, `.feature-summary-row`, `.feat-icon`, `.feat-badge`, and `.feat-jump-btn` with smooth hover states, badge color hierarchies, and responsive text truncation.
+- **Test Suite Updates & Validation Performed**:
+  - Added Test 10 in `extension/tests/entireSystemEndToEnd.test.js` validating the presence of `#featuresSummaryCard`, all 6 feature rows, badges, drill-down switches, and controller caching.
+  - Adjusted regex in `extension/tests/frontendIntegration.test.js` for flexible parameter checking.
+  - Client-side unit and integration tests (`npm test`): **124 passed, 0 failed** across all test suites in 23.76s.
+  - Backend pytest suite (`pytest backend/tests -v`): **95 passed, 0 failed** across 17 test suites in 31.38s.
+  - Live Neon Lakebase PostgreSQL database harness (`sync_and_track_neon.py`): **100% SUCCESS** across all 9 data streams on PostgreSQL 18.7.
+
+
 ### 2026-11-30 — Fix Auth State Synchronization & Session Lifecycle Across Welcome Page, Side Panel, and In-Page Banners
 
 - **Background Service Worker Broadcast (`extension/src/background/serviceWorker.js`)**:

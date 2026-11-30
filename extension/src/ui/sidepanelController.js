@@ -16,92 +16,113 @@ const el = {};
 // =============================================================================
 document.addEventListener("DOMContentLoaded", async () => {
   // Cache frequently-used elements once to avoid repeated DOM lookups
-  el.urlInput            = document.getElementById("urlInput");
-  el.emailInput          = document.getElementById("emailInput");
-  el.attachmentInput     = document.getElementById("attachmentInput");
-  el.scanUrlBtn          = document.getElementById("scanUrlBtn");
-  el.scanEmailBtn        = document.getElementById("scanEmailBtn");
-  el.scanAttachmentBtn   = document.getElementById("scanAttachmentBtn");
-  el.tabEmailBtn         = document.getElementById("tabEmailBtn");
-  el.tabSummaryBtn       = document.getElementById("tabSummaryBtn");
-  el.tabAttachmentsBtn   = document.getElementById("tabAttachmentsBtn");
-  el.engineStatusBadge   = document.getElementById("engineStatusBadge");
-  el.engineStatusText    = document.getElementById("engineStatusText");
-  el.statusDot           = el.engineStatusBadge.querySelector(".status-dot");
-  el.loadingOverlay      = document.getElementById("loadingOverlay");
-  el.resultsContainer    = document.getElementById("resultsContainer");
-  el.riskScoreValue      = document.getElementById("riskScoreValue");
-  el.riskLevelBadge      = document.getElementById("riskLevelBadge");
-  el.latencyBadge        = document.getElementById("latencyBadge");
-  el.verdictTitle        = document.getElementById("verdictTitle");
-  el.verdictSummary      = document.getElementById("verdictSummary");
-  el.gaugeBar            = document.getElementById("gaugeBar");
-  el.auditReportBox      = document.getElementById("auditReportBox");
-  el.evidenceList        = document.getElementById("evidenceList");
-  el.evidenceCount       = document.getElementById("evidenceCount");
-  el.remediationCard     = document.getElementById("remediationCard");
-  el.remediationText     = document.getElementById("remediationText");
-  el.companyIntelCard    = document.getElementById("companyIntelCard");
-  el.intelClaimedBrand   = document.getElementById("intelClaimedBrand");
-  el.intelSenderDomain   = document.getElementById("intelSenderDomain");
-  el.companyStatusBadge  = document.getElementById("companyStatusBadge");
-  el.intelDomainVerdict  = document.getElementById("intelDomainVerdict");
-  el.communityIntelCard   = document.getElementById("communityIntelCard");
+  el.urlInput = document.getElementById("urlInput");
+  el.emailInput = document.getElementById("emailInput");
+  el.attachmentInput = document.getElementById("attachmentInput");
+  el.scanUrlBtn = document.getElementById("scanUrlBtn");
+  el.scanEmailBtn = document.getElementById("scanEmailBtn");
+  el.scanAttachmentBtn = document.getElementById("scanAttachmentBtn");
+  el.tabEmailBtn = document.getElementById("tabEmailBtn");
+  el.tabSummaryBtn = document.getElementById("tabSummaryBtn");
+  el.tabAttachmentsBtn = document.getElementById("tabAttachmentsBtn");
+  el.engineStatusBadge = document.getElementById("engineStatusBadge");
+  el.engineStatusText = document.getElementById("engineStatusText");
+  el.statusDot = el.engineStatusBadge.querySelector(".status-dot");
+  el.loadingOverlay = document.getElementById("loadingOverlay");
+  el.resultsContainer = document.getElementById("resultsContainer");
+  el.riskScoreValue = document.getElementById("riskScoreValue");
+  el.riskLevelBadge = document.getElementById("riskLevelBadge");
+  el.latencyBadge = document.getElementById("latencyBadge");
+  el.verdictTitle = document.getElementById("verdictTitle");
+  el.verdictSummary = document.getElementById("verdictSummary");
+  el.gaugeBar = document.getElementById("gaugeBar");
+  el.auditReportBox = document.getElementById("auditReportBox");
+  el.evidenceList = document.getElementById("evidenceList");
+  el.evidenceCount = document.getElementById("evidenceCount");
+  el.remediationCard = document.getElementById("remediationCard");
+  el.remediationText = document.getElementById("remediationText");
+  el.companyIntelCard = document.getElementById("companyIntelCard");
+  el.intelClaimedBrand = document.getElementById("intelClaimedBrand");
+  el.intelSenderDomain = document.getElementById("intelSenderDomain");
+  el.companyStatusBadge = document.getElementById("companyStatusBadge");
+  el.intelDomainVerdict = document.getElementById("intelDomainVerdict");
+  el.communityIntelCard = document.getElementById("communityIntelCard");
   el.communityStatusBadge = document.getElementById("communityStatusBadge");
-  el.communityVerdictMsg  = document.getElementById("communityVerdictMsg");
+  el.communityVerdictMsg = document.getElementById("communityVerdictMsg");
   el.communityThreatCount = document.getElementById("communityThreatCount");
-  el.communitySafeCount   = document.getElementById("communitySafeCount");
-  el.communityIntelCard   = document.getElementById("communityIntelCard");
+  el.communitySafeCount = document.getElementById("communitySafeCount");
+  el.communityIntelCard = document.getElementById("communityIntelCard");
   el.communityStatusBadge = document.getElementById("communityStatusBadge");
-  el.communityVerdictMsg  = document.getElementById("communityVerdictMsg");
+  el.communityVerdictMsg = document.getElementById("communityVerdictMsg");
   el.communityThreatCount = document.getElementById("communityThreatCount");
-  el.communitySafeCount   = document.getElementById("communitySafeCount");
+  el.communitySafeCount = document.getElementById("communitySafeCount");
   el.manipulationRadarCard = document.getElementById("manipulationRadarCard");
-  el.radarCognitiveBadge   = document.getElementById("radarCognitiveBadge");
-  el.radarSummaryBox       = document.getElementById("radarSummaryBox");
-  el.radarUrgencyVal       = document.getElementById("radarUrgencyVal");
-  el.radarUrgencyFill      = document.getElementById("radarUrgencyFill");
-  el.radarAuthorityVal     = document.getElementById("radarAuthorityVal");
-  el.radarAuthorityFill    = document.getElementById("radarAuthorityFill");
-  el.radarFinancialVal     = document.getElementById("radarFinancialVal");
-  el.radarFinancialFill    = document.getElementById("radarFinancialFill");
-  el.radarCredentialVal    = document.getElementById("radarCredentialVal");
-  el.radarCredentialFill   = document.getElementById("radarCredentialFill");
-  el.radarTagsRow          = document.getElementById("radarTagsRow");
-  el.authSpoofingCard      = document.getElementById("authSpoofingCard");
-  el.authOverallBadge      = document.getElementById("authOverallBadge");
-  el.authSpfVal            = document.getElementById("authSpfVal");
-  el.authDkimVal           = document.getElementById("authDkimVal");
-  el.authDmarcVal          = document.getElementById("authDmarcVal");
-  el.authSpoofDetail       = document.getElementById("authSpoofDetail");
-  el.attachmentRiskCard    = document.getElementById("attachmentRiskCard");
+  el.radarCognitiveBadge = document.getElementById("radarCognitiveBadge");
+  el.radarSummaryBox = document.getElementById("radarSummaryBox");
+  el.radarUrgencyVal = document.getElementById("radarUrgencyVal");
+  el.radarUrgencyFill = document.getElementById("radarUrgencyFill");
+  el.radarAuthorityVal = document.getElementById("radarAuthorityVal");
+  el.radarAuthorityFill = document.getElementById("radarAuthorityFill");
+  el.radarFinancialVal = document.getElementById("radarFinancialVal");
+  el.radarFinancialFill = document.getElementById("radarFinancialFill");
+  el.radarCredentialVal = document.getElementById("radarCredentialVal");
+  el.radarCredentialFill = document.getElementById("radarCredentialFill");
+  el.radarTagsRow = document.getElementById("radarTagsRow");
+  el.authSpoofingCard = document.getElementById("authSpoofingCard");
+  el.authOverallBadge = document.getElementById("authOverallBadge");
+  el.authSpfVal = document.getElementById("authSpfVal");
+  el.authDkimVal = document.getElementById("authDkimVal");
+  el.authDmarcVal = document.getElementById("authDmarcVal");
+  el.authSpoofDetail = document.getElementById("authSpoofDetail");
+  el.attachmentRiskCard = document.getElementById("attachmentRiskCard");
   el.attachmentOverallBadge = document.getElementById("attachmentOverallBadge");
-  el.attachmentSummaryBox  = document.getElementById("attachmentSummaryBox");
-  el.attachmentsList       = document.getElementById("attachmentsList");
-  el.quishingCard          = document.getElementById("quishingCard");
-  el.quishingOverallBadge  = document.getElementById("quishingOverallBadge");
-  el.quishingSummaryBox    = document.getElementById("quishingSummaryBox");
-  el.quishingList          = document.getElementById("quishingList");
-  el.quishingWarningBox    = document.getElementById("quishingWarningBox");
-  el.directFeedbackCard  = document.getElementById("directFeedbackCard");
-  el.directFeedbackBtns  = document.getElementById("directFeedbackBtns");
-  el.directFeedbackMsg   = document.getElementById("directFeedbackMsg");
-  el.btnFeedbackSafe     = document.getElementById("btnFeedbackSafe");
-  el.btnFeedbackThreat   = document.getElementById("btnFeedbackThreat");
+  el.attachmentSummaryBox = document.getElementById("attachmentSummaryBox");
+  el.attachmentsList = document.getElementById("attachmentsList");
+  el.quishingCard = document.getElementById("quishingCard");
+  el.quishingOverallBadge = document.getElementById("quishingOverallBadge");
+  el.quishingSummaryBox = document.getElementById("quishingSummaryBox");
+  el.quishingList = document.getElementById("quishingList");
+  el.quishingWarningBox = document.getElementById("quishingWarningBox");
+  el.directFeedbackCard = document.getElementById("directFeedbackCard");
+  el.directFeedbackBtns = document.getElementById("directFeedbackBtns");
+  el.directFeedbackMsg = document.getElementById("directFeedbackMsg");
+  el.btnFeedbackSafe = document.getElementById("btnFeedbackSafe");
+  el.btnFeedbackThreat = document.getElementById("btnFeedbackThreat");
   el.feedbackTargetLabel = document.getElementById("feedbackTargetLabel");
-  el.linksCard           = document.getElementById("linksCard");
-  el.linksList           = document.getElementById("linksList");
-  el.linksCount          = document.getElementById("linksCount");
-  el.linksTitle          = document.getElementById("linksTitle");
+  el.linksCard = document.getElementById("linksCard");
+  el.linksList = document.getElementById("linksList");
+  el.linksCount = document.getElementById("linksCount");
+  el.linksTitle = document.getElementById("linksTitle");
   el.scanProgressContainer = document.getElementById("scanProgressContainer");
-  el.scanProgressFill    = document.getElementById("scanProgressFill");
-  el.scanProgressText    = document.getElementById("scanProgressText");
-  el.activeEmailNotice  = document.getElementById("activeEmailNotice");
+  el.scanProgressFill = document.getElementById("scanProgressFill");
+  el.scanProgressText = document.getElementById("scanProgressText");
+  el.activeEmailNotice = document.getElementById("activeEmailNotice");
   el.summaryTextScore = document.getElementById("summaryTextScore");
   el.summaryUrlScore = document.getElementById("summaryUrlScore");
   el.summaryAttachmentScore = document.getElementById("summaryAttachmentScore");
   el.summaryCombinedScore = document.getElementById("summaryCombinedScore");
   el.summaryAnalysis = document.getElementById("summaryAnalysis");
+  el.featuresSummaryCard = document.getElementById("featuresSummaryCard");
+  el.featuresSummaryStatusBadge = document.getElementById("featuresSummaryStatusBadge");
+  el.featuresSummarySubtext = document.getElementById("featuresSummarySubtext");
+  el.featRowEngine = document.getElementById("featRowEngine");
+  el.featEngineBadge = document.getElementById("featEngineBadge");
+  el.featEngineDetails = document.getElementById("featEngineDetails");
+  el.featRowQuishing = document.getElementById("featRowQuishing");
+  el.featQuishingBadge = document.getElementById("featQuishingBadge");
+  el.featQuishingDetails = document.getElementById("featQuishingDetails");
+  el.featRowAuth = document.getElementById("featRowAuth");
+  el.featAuthBadge = document.getElementById("featAuthBadge");
+  el.featAuthDetails = document.getElementById("featAuthDetails");
+  el.featRowRadar = document.getElementById("featRowRadar");
+  el.featRadarBadge = document.getElementById("featRadarBadge");
+  el.featRadarDetails = document.getElementById("featRadarDetails");
+  el.featRowRedirect = document.getElementById("featRowRedirect");
+  el.featRedirectBadge = document.getElementById("featRedirectBadge");
+  el.featRedirectDetails = document.getElementById("featRedirectDetails");
+  el.featRowAttachment = document.getElementById("featRowAttachment");
+  el.featAttachmentBadge = document.getElementById("featAttachmentBadge");
+  el.featAttachmentDetails = document.getElementById("featAttachmentDetails");
   el.emailUrlAverage = document.getElementById("emailUrlAverage");
   el.contextTextLevel = document.getElementById("contextTextLevel");
   el.contextTextScore = document.getElementById("contextTextScore");
@@ -393,8 +414,8 @@ async function loadEmailScanForActiveTab(email) {
 async function clearEmailSessionIfCurrent(email) {
   const stored = await chrome.storage.session.get("activeEmailScan");
   if (stored.activeEmailScan &&
-      stored.activeEmailScan.tabId === email.tabId &&
-      stored.activeEmailScan.updatedAt === email.updatedAt) {
+    stored.activeEmailScan.tabId === email.tabId &&
+    stored.activeEmailScan.updatedAt === email.updatedAt) {
     await chrome.storage.session.remove("activeEmailScan");
   }
 }
@@ -431,8 +452,8 @@ async function runEmailScan(text, suppliedUrls, metadata = {}) {
 
     if (!urls.length) {
       el.linksTitle.textContent = "Current Email URLs";
-      const averages = calculateEmailRiskAverage(textResult.risk_score, []);
-      const riskScore = attRisk !== null ? Math.round((averages.combined + attRisk) / 2) : averages.combined;
+      const averages = calculateEmailRiskAverage(textResult.risk_score, [], attRisk);
+      const riskScore = averages.combined;
       renderResults({
         ...textResult,
         target_type: "EMAIL",
@@ -450,11 +471,8 @@ async function runEmailScan(text, suppliedUrls, metadata = {}) {
     el.linksTitle.textContent = "Current Email URLs";
     const urlResult = await scanBatchLinks(urls);
     const urlScores = urlResult.urls_analyzed.map((item) => Math.round((Number.parseFloat(item.risk_score) || 0) * 100));
-    const averages = calculateEmailRiskAverage(textResult.risk_score, urlScores);
-    let { textScore: textRisk, urlAverage: averageUrlRisk, urlHighest: highestUrlRisk, combined: riskScore } = averages;
-    if (attRisk !== null) {
-      riskScore = Math.round((textRisk + averageUrlRisk + attRisk) / 3);
-    }
+    const averages = calculateEmailRiskAverage(textResult.risk_score, urlScores, attRisk);
+    const { textScore: textRisk, urlAverage: averageUrlRisk, urlHighest: highestUrlRisk, combined: riskScore } = averages;
     const urlEvidence = urlResult.urls_analyzed.flatMap((item) =>
       (item.evidence || []).map((finding) => ({
         ...finding,
@@ -493,7 +511,7 @@ async function runEmailScan(text, suppliedUrls, metadata = {}) {
           threat_vectors: combined.threat_vectors || []
         }
       }, () => {
-        if (chrome.runtime.lastError) {}
+        if (chrome.runtime.lastError) { }
       });
     }
     if (metadata.tabId !== undefined) el.tabSummaryBtn.click();
@@ -566,8 +584,13 @@ function initializeEmailModelStatus() {
 // =============================================================================
 // Tab Switching
 // =============================================================================
+function switchTab(tabId) {
+  const tabBtn = document.querySelector(`.tab-btn[data-tab="${tabId}"]`);
+  if (tabBtn) tabBtn.click();
+}
+
 function initTabs() {
-  const tabButtons  = document.querySelectorAll(".tab-btn");
+  const tabButtons = document.querySelectorAll(".tab-btn");
   const tabContents = document.querySelectorAll(".tab-content");
   tabButtons.forEach(btn => {
     btn.addEventListener("click", () => {
@@ -579,6 +602,24 @@ function initTabs() {
       if (target) target.classList.add("active");
     });
   });
+
+  const featuresSummaryList = document.getElementById("featuresSummaryList");
+  if (featuresSummaryList) {
+    featuresSummaryList.addEventListener("click", (e) => {
+      const jumpBtn = e.target.closest("[data-switch-tab]");
+      if (jumpBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        switchTab(jumpBtn.getAttribute("data-switch-tab"));
+        return;
+      }
+      const row = e.target.closest("[data-target-tab]");
+      if (row) {
+        e.preventDefault();
+        switchTab(row.getAttribute("data-target-tab"));
+      }
+    });
+  }
 }
 
 // =============================================================================
@@ -651,7 +692,7 @@ function initPresetButtons() {
   // Email presets
   // Static email samples (defined once, not re-allocated per click)
   const NETFLIX_PHISH =
-`From: Netflix Billing Support <billing-notice@netflx-update-alert.xyz>
+    `From: Netflix Billing Support <billing-notice@netflx-update-alert.xyz>
 Subject: URGENT: Your Netflix membership is temporarily suspended!
 To: customer@domain.com
 Date: Sat, 17 Oct 2026 05:00:00
@@ -667,7 +708,7 @@ Failure to update your details will result in permanent cancellation of your mem
 
 Netflix Customer Security Team`;
   const PAYPAL_PHISH =
-`From: "PayPal Service" <security-alerts@gmail.com>
+    `From: "PayPal Service" <security-alerts@gmail.com>
 Reply-To: refund-desk@paypal-dispute-resolve.com
 Subject: Unauthorized transaction of $649.99 detected on your PayPal wallet
 
@@ -678,7 +719,7 @@ http://paypal-verification-center.xyz/signin
 
 PayPal Fraud Prevention Department`;
   const BENIGN_EMAIL =
-`From: Sarah Jenkins <s.jenkins@trusted-enterprise.com>
+    `From: Sarah Jenkins <s.jenkins@trusted-enterprise.com>
 Subject: Finalized Project Roadmap & Discussion Points
 To: team@trusted-enterprise.com
 
@@ -737,20 +778,20 @@ Sarah`;
             return;
           }
           const preview = [
-            `From:    ${response.sender    || "(unknown)"}`,
-            `To:      ${response.receiver  || "(unknown)"}`,
-            `Subject: ${response.subject   || "(no subject)"}`,
+            `From:    ${response.sender || "(unknown)"}`,
+            `To:      ${response.receiver || "(unknown)"}`,
+            `Subject: ${response.subject || "(no subject)"}`,
             ``,
             `--- Body (URLs stripped) ---`,
             response.clean_body || response.text || "(empty)"
           ].join("\n");
 
           el.emailInput.value = preview;
-          el.emailInput.dataset.sender    = response.sender    || "";
-          el.emailInput.dataset.receiver  = response.receiver  || "";
-          el.emailInput.dataset.cc        = response.cc        || "";
-          el.emailInput.dataset.bcc       = response.bcc       || "";
-          el.emailInput.dataset.subject   = response.subject   || "";
+          el.emailInput.dataset.sender = response.sender || "";
+          el.emailInput.dataset.receiver = response.receiver || "";
+          el.emailInput.dataset.cc = response.cc || "";
+          el.emailInput.dataset.bcc = response.bcc || "";
+          el.emailInput.dataset.subject = response.subject || "";
           el.emailInput.dataset.cleanBody = response.clean_body || "";
           el.scanEmailBtn.click();
         });
@@ -854,12 +895,14 @@ function initActions() {
     const emailText = el.emailInput.value.trim();
     if (!emailText) { alert("Please paste the email content or message text to analyze."); return; }
     const urls = EmailThreatUtils.extractUrlsFromEmail(emailText);
-    try { await runEmailScan(emailText, urls, {
-      sender: el.emailInput.dataset.sender || "",
-      receiver: el.emailInput.dataset.receiver || "",
-      subject: el.emailInput.dataset.subject || "",
-      bodyText: el.emailInput.dataset.cleanBody || ""
-    }); }
+    try {
+      await runEmailScan(emailText, urls, {
+        sender: el.emailInput.dataset.sender || "",
+        receiver: el.emailInput.dataset.receiver || "",
+        subject: el.emailInput.dataset.subject || "",
+        bodyText: el.emailInput.dataset.cleanBody || ""
+      });
+    }
     catch (err) { alert("Scan failed: " + err.message); }
   });
 
@@ -937,7 +980,7 @@ function escapeHtml(str) {
 }
 
 function initFeedbackActions() {
-  const btnSafe   = document.getElementById("btnFeedbackSafe");
+  const btnSafe = document.getElementById("btnFeedbackSafe");
   const btnThreat = document.getElementById("btnFeedbackThreat");
 
   if (btnSafe) {
@@ -1048,7 +1091,7 @@ function submitTargetFeedback(target, isSafe, source, targetType = "URL") {
                         }
                       }
                     }
-                  }).catch(() => {});
+                  }).catch(() => { });
                 }
               });
             } catch {
@@ -1234,7 +1277,7 @@ async function resolveClicksForDisplay(clicks) {
   try {
     const res = await new Promise(r => chrome.storage.local.get(["safeinbox_auth", "safeinbox_user_session"], r));
     authState = (res && res.safeinbox_auth) || (res && res.safeinbox_user_session) || null;
-  } catch {}
+  } catch { }
 
   const secret = (authState && authState.token) || (authState && authState.user && authState.user.email) || (authState && authState.email);
   const salt = (authState && authState.user && authState.user.index_id) || (authState && authState.index_id) || (authState && authState.user && authState.user.email) || (authState && authState.email);
@@ -1346,8 +1389,8 @@ function initDigestPanel() {
           if (el.digestStatusMsg) {
             el.digestStatusMsg.className = "digest-status-msg success";
             const mode = res.dispatch_mode === "apps_script" ? "Sent to your email via Google Apps Script" :
-                         res.dispatch_mode === "smtp" ? "Sent to your email via SMTP" :
-                         "Autonomous Digest Compiled";
+              res.dispatch_mode === "smtp" ? "Sent to your email via SMTP" :
+                "Autonomous Digest Compiled";
             const purgeNote = res.purged_records ? ` (Purged ${res.purged_records} expired >15d records)` : "";
             el.digestStatusMsg.textContent = `✓ ${mode} (${res.total_emails || 0} emails, ${res.total_clicks || 0} URL clicks)${purgeNote}. Next dispatch in 15 days.`;
           }
@@ -1642,7 +1685,7 @@ function saveRegisteredUserLocal(email, fullName, passwordHash, salt) {
     } else {
       try {
         localStorage.setItem("safeinbox_registered_users", JSON.stringify(users));
-      } catch {}
+      } catch { }
       resolve();
     }
   });
@@ -1673,7 +1716,7 @@ async function refreshCurrentActiveEmail() {
     if (activeTab && activeTab.id) {
       await refreshEmailForTab(activeTab.id);
     }
-  } catch {}
+  } catch { }
 }
 
 function showAuthModal(initialTab) {
@@ -1760,7 +1803,7 @@ async function saveAuthSession(token, user, refreshToken = null, preserveSavedAt
   } else {
     try {
       localStorage.setItem("safeinbox_auth", JSON.stringify(sessionObj));
-    } catch {}
+    } catch { }
   }
   refreshAuthState();
 }
@@ -1818,22 +1861,22 @@ async function clearAuthSession() {
           "Authorization": `Bearer ${token}`,
           "Content-Type": "application/json"
         }
-      }).catch(() => {});
+      }).catch(() => { });
     }
-  } catch {}
+  } catch { }
 
   // 2. Completely remove all user session and auth credentials from storage
   if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
     await chrome.storage.local.remove(["safeinbox_auth", "safeinbox_user_session"]);
   }
   if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.session) {
-    await chrome.storage.session.remove(["activeEmailScan"]).catch(() => {});
+    await chrome.storage.session.remove(["activeEmailScan"]).catch(() => { });
   }
   if (typeof localStorage !== "undefined") {
     try {
       localStorage.removeItem("safeinbox_auth");
       localStorage.removeItem("safeinbox_user_session");
-    } catch {}
+    } catch { }
   }
 
   // Clear client-side Zero-Knowledge crypto key cache
@@ -1841,7 +1884,7 @@ async function clearAuthSession() {
     SafeInboxCrypto.clearKeyCache();
   }
   if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.sendMessage) {
-    chrome.runtime.sendMessage({ type: "CLEAR_AUTH_CACHE" }, () => {});
+    chrome.runtime.sendMessage({ type: "CLEAR_AUTH_CACHE" }, () => { });
   }
 
   // 3. Clear all form inputs and reset rate limit failure counter
@@ -2081,7 +2124,7 @@ function initAuthManager() {
           const original = el.btnCopyIndexId.textContent;
           el.btnCopyIndexId.textContent = "✓";
           setTimeout(() => { el.btnCopyIndexId.textContent = original; }, 1500);
-        }).catch(() => {});
+        }).catch(() => { });
       }
     });
   }
@@ -2287,7 +2330,7 @@ function initAuthManager() {
               localStorage.setItem("safeinbox_registered_users", JSON.stringify(existingUsers));
             }
           }
-        } catch {}
+        } catch { }
 
         // Wipe inputs immediately so no credentials linger in DOM
         el.authSignInForm.reset();
@@ -2508,7 +2551,7 @@ function initAuthManager() {
                   localStorage.setItem("safeinbox_registered_users", JSON.stringify(existingUsers));
                 }
               }
-            } catch {}
+            } catch { }
           }
 
           resetSignInFailures();
@@ -2967,12 +3010,12 @@ function adaptUrlThreatResult(result) {
 }
 
 async function executeEmailScan(text) {
-  const inp       = el.emailInput;
-  let sender    = inp ? (inp.dataset.sender    || "") : "";
-  let receiver  = inp ? (inp.dataset.receiver  || "") : "";
-  let cc        = inp ? (inp.dataset.cc        || "") : "";
-  let bcc       = inp ? (inp.dataset.bcc       || "") : "";
-  let subject   = inp ? (inp.dataset.subject   || "") : "";
+  const inp = el.emailInput;
+  let sender = inp ? (inp.dataset.sender || "") : "";
+  let receiver = inp ? (inp.dataset.receiver || "") : "";
+  let cc = inp ? (inp.dataset.cc || "") : "";
+  let bcc = inp ? (inp.dataset.bcc || "") : "";
+  let subject = inp ? (inp.dataset.subject || "") : "";
   const cleanBody = inp ? (inp.dataset.cleanBody || "") : "";
 
   // Automatically extract From/To/Subject if headers are in raw text
@@ -3043,7 +3086,7 @@ async function scanBatchLinks(links) {
   el.linksCount.textContent = links.length;
 
   el.directFeedbackCard.style.display = "none";
-  el.companyIntelCard.style.display   = "none";
+  el.companyIntelCard.style.display = "none";
   if (el.communityIntelCard) el.communityIntelCard.style.display = "none";
   if (el.manipulationRadarCard) el.manipulationRadarCard.style.display = "none";
   if (el.authSpoofingCard) el.authSpoofingCard.style.display = "none";
@@ -3055,10 +3098,10 @@ async function scanBatchLinks(links) {
 
   el.riskScoreValue.textContent = "–";
   el.riskLevelBadge.textContent = "SCANNING";
-  el.riskLevelBadge.className   = "risk-badge medium";
-  el.verdictTitle.textContent   = `Scanning ${links.length} Link${links.length !== 1 ? "s" : ""}…`;
+  el.riskLevelBadge.className = "risk-badge medium";
+  el.verdictTitle.textContent = `Scanning ${links.length} Link${links.length !== 1 ? "s" : ""}…`;
   el.verdictSummary.textContent = "Inspecting every destination URL one by one; ONNX inference is used when a trained model is available…";
-  el.latencyBadge.textContent   = `0 / ${links.length}`;
+  el.latencyBadge.textContent = `0 / ${links.length}`;
 
   const CIRCUMFERENCE = GAUGE_CIRCUMFERENCE;
 
@@ -3072,11 +3115,11 @@ async function scanBatchLinks(links) {
     const pct = Math.round((i / links.length) * 100);
     el.scanProgressFill.style.width = `${pct}%`;
     el.scanProgressText.textContent = `Scanning URL ${i + 1} of ${links.length} …`;
-    el.latencyBadge.textContent     = `${i} / ${links.length}`;
+    el.latencyBadge.textContent = `${i} / ${links.length}`;
 
     const placeholder = document.createElement("div");
     placeholder.className = "link-item scanning";
-    placeholder.id        = `linkCard_${i}`;
+    placeholder.id = `linkCard_${i}`;
     const shortUrl = defangUrl(url).substring(0, 65) + (url.length > 65 ? "…" : "");
     placeholder.innerHTML = `
       <div class="link-item-top">
@@ -3089,16 +3132,16 @@ async function scanBatchLinks(links) {
     placeholder.scrollIntoView({ behavior: "smooth", block: "nearest" });
 
     // ── (C) Perform the actual scan (awaited) ────────────────────────────
-    const res        = await executeUrlScan(url);
-    const riskScore  = res.risk_score || 0;
+    const res = await executeUrlScan(url);
+    const riskScore = res.risk_score || 0;
     totalScore += riskScore;
     if (riskScore > maxScore) maxScore = riskScore;
     const avgScoreSoFar = Math.round(totalScore / (i + 1));
 
-    const defanged   = defangUrl(url);
-    const evidences  = res.evidence || [];
-    const isHigh     = riskScore >= 50;
-    const isMedium   = riskScore >= 25 && riskScore < 50;
+    const defanged = defangUrl(url);
+    const evidences = res.evidence || [];
+    const isHigh = riskScore >= 50;
+    const isMedium = riskScore >= 25 && riskScore < 50;
     const hasSignals = evidences.length > 0;
     const badgeClass = isHigh ? "high" : (isMedium || hasSignals ? "warning" : "safe");
     const badgeLabel = isHigh ? "THREAT" : (isMedium ? "SUSPICIOUS" : (hasSignals ? "SIGNAL" : "NO SIGNALS"));
@@ -3126,7 +3169,7 @@ async function scanBatchLinks(links) {
     // ── (D) Replace placeholder with full result + feedback card ─────────
     const card = document.getElementById(`linkCard_${i}`);
     if (card) {
-      card.className   = `link-item ${badgeClass}`;
+      card.className = `link-item ${badgeClass}`;
       card.style.animation = "none";               // stop the pulse
       const topEvidence = evidences[0];
       const redirectBadge = hasRedirect
@@ -3166,10 +3209,10 @@ async function scanBatchLinks(links) {
       card.querySelectorAll(".link-fb-btn").forEach(btn => {
         btn.addEventListener("click", async (e) => {
           e.preventDefault();
-          const u      = btn.getAttribute("data-url");
+          const u = btn.getAttribute("data-url");
           const isSafe = btn.getAttribute("data-safe") === "true";
-          const idx    = btn.getAttribute("data-idx");
-          const box    = document.getElementById(`popupLinkFb_${idx}`);
+          const idx = btn.getAttribute("data-idx");
+          const box = document.getElementById(`popupLinkFb_${idx}`);
           if (box) box.innerHTML = `<span style="font-size:9.5px;color:var(--text-muted);">Saving locally…</span>`;
           const feedback = await submitTargetFeedback(u, isSafe, "popup_batch_links");
           if (box) box.innerHTML = `<span class="link-fb-confirmed ${isSafe ? "safe" : "threat"}">${escapeHtml(feedbackResultMessage(feedback, isSafe))}</span>`;
@@ -3180,14 +3223,14 @@ async function scanBatchLinks(links) {
     const curLevel = avgScoreSoFar >= 80 ? "CRITICAL" : (avgScoreSoFar >= 50 ? "HIGH" : (avgScoreSoFar >= 25 ? "MEDIUM" : "SAFE"));
     el.riskScoreValue.textContent = avgScoreSoFar;
     el.riskLevelBadge.textContent = curLevel;
-    el.riskLevelBadge.className   = `risk-badge ${curLevel.toLowerCase()}`;
-    el.latencyBadge.textContent   = `${i + 1} / ${links.length}`;
-    el.verdictTitle.textContent   = `Scanned ${i + 1} of ${links.length} links…`;
+    el.riskLevelBadge.className = `risk-badge ${curLevel.toLowerCase()}`;
+    el.latencyBadge.textContent = `${i + 1} / ${links.length}`;
+    el.verdictTitle.textContent = `Scanned ${i + 1} of ${links.length} links…`;
     el.gaugeBar.style.strokeDashoffset = CIRCUMFERENCE - (avgScoreSoFar / 100) * CIRCUMFERENCE;
     el.gaugeBar.style.stroke = avgScoreSoFar >= 80 ? "var(--danger-crimson)"
-                             : avgScoreSoFar >= 50 ? "#ea580c"
-                             : avgScoreSoFar >= 25 ? "var(--warning-amber)"
-                             : "var(--safe-green)";
+      : avgScoreSoFar >= 50 ? "#ea580c"
+        : avgScoreSoFar >= 25 ? "var(--warning-amber)"
+          : "var(--safe-green)";
   }
 
   el.scanProgressFill.style.width = "100%";
@@ -3210,7 +3253,7 @@ async function scanBatchLinks(links) {
     evidence: flagged.map(l => ({
       rule_id: "PAGE_LINK_ALERT", severity: "HIGH",
       indicator: "suspicious_destination",
-      evidence: `'${l.defanged}' flagged at score ${(parseFloat(l.risk_score)*100).toFixed(0)}/100`
+      evidence: `'${l.defanged}' flagged at score ${(parseFloat(l.risk_score) * 100).toFixed(0)}/100`
     })),
     latency_ms: (links.length * 12).toFixed(1)
   };
@@ -3218,13 +3261,13 @@ async function scanBatchLinks(links) {
 
   const finalLevel = compositeResult.risk_level;
   el.verdictTitle.textContent = finalLevel === "CRITICAL" ? "Severe Threat Detected"
-                              : finalLevel === "HIGH" ? "High Risk Detected"
-                              : finalLevel === "MEDIUM" ? "Suspicious Signals"
-                              : `All ${links.length} Links Verified Safe`;
+    : finalLevel === "HIGH" ? "High Risk Detected"
+      : finalLevel === "MEDIUM" ? "Suspicious Signals"
+        : `All ${links.length} Links Verified Safe`;
   el.verdictSummary.textContent = compositeResult.summary;
-  el.latencyBadge.textContent   = `${links.length} links`;
+  el.latencyBadge.textContent = `${links.length} links`;
   el.remediationText.textContent = compositeResult.recommended_action;
-  el.remediationCard.className   = avgScore >= 50 ? "remediation-card critical" : "remediation-card";
+  el.remediationCard.className = avgScore >= 50 ? "remediation-card critical" : "remediation-card";
 
   const evs = compositeResult.evidence || [];
   el.evidenceCount.textContent = evs.length;
@@ -3332,10 +3375,10 @@ function renderResults(res) {
     const textHasSignals = Array.isArray(res.email_text_evidence) && res.email_text_evidence.length > 0;
     el.contextTextLevel.textContent = textScore === 0 && !textHasSignals && !res.model_available ? "NO SIGNALS"
       : textScore >= 80 ? "CRITICAL"
-      : textScore >= 60 ? "HIGH"
-      : textScore >= 35 ? "MEDIUM"
-      : textScore >= 15 ? "LOW"
-      : "LOW";
+        : textScore >= 60 ? "HIGH"
+          : textScore >= 35 ? "MEDIUM"
+            : textScore >= 15 ? "LOW"
+              : "LOW";
     el.contextTextLevel.className = `intel-badge ${textScore >= 60 ? "mismatch" : textScore === 0 && !textHasSignals && !res.model_available ? "unverified" : textScore < 15 ? "verified" : ""}`;
     el.contextTextSummary.textContent = res.email_text_summary || res.summary || "Email text assessment complete.";
     if (textScore === 0 && !textHasSignals && !res.model_available) {
@@ -3357,26 +3400,26 @@ function renderResults(res) {
 
   el.riskScoreValue.textContent = score;
   el.riskLevelBadge.textContent = noSignalsOnly ? "NO SIGNALS" : (res.risk_level || "SAFE");
-  el.riskLevelBadge.className   = `risk-badge ${noSignalsOnly ? "unverified" : level}`;
-  el.latencyBadge.textContent   = res.cached ? `⚡ ${res.latency_ms || 0.5} ms (Cached)` : `${res.latency_ms || 1.2} ms`;
-  el.verdictTitle.textContent   = noSignalsOnly ? "No Configured Indicators Found"
-                                : level === "critical" ? "Severe Security Threat"
-                                : level === "high"     ? "High Risk Detected"
-                                : level === "medium"   ? "Suspicious Signals" : "Low Risk Content";
+  el.riskLevelBadge.className = `risk-badge ${noSignalsOnly ? "unverified" : level}`;
+  el.latencyBadge.textContent = res.cached ? `⚡ ${res.latency_ms || 0.5} ms (Cached)` : `${res.latency_ms || 1.2} ms`;
+  el.verdictTitle.textContent = noSignalsOnly ? "No Configured Indicators Found"
+    : level === "critical" ? "Severe Security Threat"
+      : level === "high" ? "High Risk Detected"
+        : level === "medium" ? "Suspicious Signals" : "Low Risk Content";
   el.verdictSummary.textContent = res.summary || "Scan complete.";
 
   el.gaugeBar.style.strokeDashoffset = CIRCUMFERENCE - (score / 100) * CIRCUMFERENCE;
   el.gaugeBar.style.stroke = score >= 80 ? "var(--danger-crimson)"
-                           : score >= 60 ? "#ea580c"
-                           : score >= 35 ? "var(--warning-amber)"
-                           : "var(--safe-green)";
+    : score >= 60 ? "#ea580c"
+      : score >= 35 ? "var(--warning-amber)"
+        : "var(--safe-green)";
 
   if (isEmailResult) {
     el.contextTab.insertBefore(el.directFeedbackCard, el.contextResultCard);
     el.directFeedbackCard.style.display = "flex";
     el.directFeedbackBtns.style.display = "flex";
-    el.directFeedbackMsg.style.display  = "none";
-    el.feedbackTargetLabel.textContent  = `Subject: "${res.subject || "Email Message"}". Saved locally as a future training label; the current model is not retrained.`;
+    el.directFeedbackMsg.style.display = "none";
+    el.feedbackTargetLabel.textContent = `Subject: "${res.subject || "Email Message"}". Saved locally as a future training label; the current model is not retrained.`;
     const btnSafeText = el.btnFeedbackSafe.querySelector("span") || el.btnFeedbackSafe;
     const btnThreatText = el.btnFeedbackThreat.querySelector("span") || el.btnFeedbackThreat;
     btnSafeText.textContent = "✅ Safe Email";
@@ -3396,7 +3439,7 @@ function renderResults(res) {
   }
 
   // Company Intel Card
-  const brandName   = res.claimed_company || (res.company_intelligence ? res.company_intelligence.claimed_brand : null) || res.claimed_brand;
+  const brandName = res.claimed_company || (res.company_intelligence ? res.company_intelligence.claimed_brand : null) || res.claimed_brand;
   const intelStatus = res.company_intelligence ? res.company_intelligence.status : (brandName ? "ANALYZED" : "NONE_DETECTED");
 
   const fallbackSenderDomain = el.emailInput && el.emailInput.dataset && el.emailInput.dataset.sender
@@ -3406,21 +3449,21 @@ function renderResults(res) {
 
   if (brandName || displaySenderDomain) {
     el.companyIntelCard.style.display = "flex";
-    el.intelClaimedBrand.textContent  = brandName || "None Detected";
-    el.intelSenderDomain.textContent  = displaySenderDomain ? `@${displaySenderDomain}` : (res.hostname || "N/A");
+    el.intelClaimedBrand.textContent = brandName || "None Detected";
+    el.intelSenderDomain.textContent = displaySenderDomain ? `@${displaySenderDomain}` : (res.hostname || "N/A");
     if (intelStatus === "IMPERSONATION_MISMATCH") {
       el.companyStatusBadge.textContent = "IMPERSONATION MISMATCH";
-      el.companyStatusBadge.className   = "intel-badge mismatch";
+      el.companyStatusBadge.className = "intel-badge mismatch";
       el.intelDomainVerdict.textContent = `ALERT: Sender domain does not match official ${brandName} infrastructure!`;
       el.intelDomainVerdict.style.color = "#ff6b7d";
     } else if (intelStatus === "VERIFIED_DOMAIN_MATCH") {
       el.companyStatusBadge.textContent = "VERIFIED DOMAIN";
-      el.companyStatusBadge.className   = "intel-badge verified";
+      el.companyStatusBadge.className = "intel-badge verified";
       el.intelDomainVerdict.textContent = `Sender domain matches recognized official domains for ${brandName}.`;
       el.intelDomainVerdict.style.color = "var(--safe-green)";
     } else {
       el.companyStatusBadge.textContent = "GENERIC";
-      el.companyStatusBadge.className   = "intel-badge";
+      el.companyStatusBadge.className = "intel-badge";
       el.intelDomainVerdict.textContent = "No specific corporate brand claims identified.";
       el.intelDomainVerdict.style.color = "var(--text-muted)";
     }
@@ -3428,50 +3471,50 @@ function renderResults(res) {
     el.companyIntelCard.style.display = "none";
   }
 
-function updateCommunityIntelDisplay(community) {
-  if (!el.communityIntelCard) return;
-  if (community && (community.flagged || community.threat_count > 0 || community.safe_count > 0)) {
-    el.communityIntelCard.style.display = "flex";
-    if (community.flagged || community.consensus === "THREAT") {
-      el.communityIntelCard.style.borderLeft = "3px solid #ff6b7d";
-      if (el.communityStatusBadge) {
-        el.communityStatusBadge.textContent = "CROWD THREAT";
-        el.communityStatusBadge.className = "intel-badge mismatch";
+  function updateCommunityIntelDisplay(community) {
+    if (!el.communityIntelCard) return;
+    if (community && (community.flagged || community.threat_count > 0 || community.safe_count > 0)) {
+      el.communityIntelCard.style.display = "flex";
+      if (community.flagged || community.consensus === "THREAT") {
+        el.communityIntelCard.style.borderLeft = "3px solid #ff6b7d";
+        if (el.communityStatusBadge) {
+          el.communityStatusBadge.textContent = "CROWD THREAT";
+          el.communityStatusBadge.className = "intel-badge mismatch";
+        }
+        if (el.communityVerdictMsg) el.communityVerdictMsg.style.color = "#ff6b7d";
+      } else if (community.consensus === "SAFE") {
+        el.communityIntelCard.style.borderLeft = "3px solid var(--safe-green)";
+        if (el.communityStatusBadge) {
+          el.communityStatusBadge.textContent = "COMMUNITY SAFE";
+          el.communityStatusBadge.className = "intel-badge verified";
+        }
+        if (el.communityVerdictMsg) el.communityVerdictMsg.style.color = "var(--safe-green)";
+      } else {
+        el.communityIntelCard.style.borderLeft = "3px solid var(--warning-amber)";
+        if (el.communityStatusBadge) {
+          el.communityStatusBadge.textContent = "MIXED FEEDBACK";
+          el.communityStatusBadge.className = "intel-badge";
+        }
+        if (el.communityVerdictMsg) el.communityVerdictMsg.style.color = "var(--warning-amber)";
       }
-      if (el.communityVerdictMsg) el.communityVerdictMsg.style.color = "#ff6b7d";
-    } else if (community.consensus === "SAFE") {
-      el.communityIntelCard.style.borderLeft = "3px solid var(--safe-green)";
-      if (el.communityStatusBadge) {
-        el.communityStatusBadge.textContent = "COMMUNITY SAFE";
-        el.communityStatusBadge.className = "intel-badge verified";
+      if (el.communityVerdictMsg) {
+        el.communityVerdictMsg.textContent = community.message || `${community.threat_count} users reported this pattern as a threat.`;
       }
-      if (el.communityVerdictMsg) el.communityVerdictMsg.style.color = "var(--safe-green)";
-    } else {
-      el.communityIntelCard.style.borderLeft = "3px solid var(--warning-amber)";
-      if (el.communityStatusBadge) {
-        el.communityStatusBadge.textContent = "MIXED FEEDBACK";
-        el.communityStatusBadge.className = "intel-badge";
-      }
-      if (el.communityVerdictMsg) el.communityVerdictMsg.style.color = "var(--warning-amber)";
-    }
-    if (el.communityVerdictMsg) {
-      el.communityVerdictMsg.textContent = community.message || `${community.threat_count} users reported this pattern as a threat.`;
-    }
-    if (el.communityThreatCount) el.communityThreatCount.textContent = community.threat_count ?? 0;
-    if (el.communitySafeCount) el.communitySafeCount.textContent = community.safe_count ?? 0;
+      if (el.communityThreatCount) el.communityThreatCount.textContent = community.threat_count ?? 0;
+      if (el.communitySafeCount) el.communitySafeCount.textContent = community.safe_count ?? 0;
 
-    // Smooth subtle highlight pulse to confirm live synchronization
-    try {
-      el.communityIntelCard.style.transition = "transform 0.2s ease, box-shadow 0.2s ease";
-      el.communityIntelCard.style.transform = "scale(1.015)";
-      setTimeout(() => {
-        if (el.communityIntelCard) el.communityIntelCard.style.transform = "scale(1.0)";
-      }, 200);
-    } catch {}
-  } else {
-    el.communityIntelCard.style.display = "none";
+      // Smooth subtle highlight pulse to confirm live synchronization
+      try {
+        el.communityIntelCard.style.transition = "transform 0.2s ease, box-shadow 0.2s ease";
+        el.communityIntelCard.style.transform = "scale(1.015)";
+        setTimeout(() => {
+          if (el.communityIntelCard) el.communityIntelCard.style.transform = "scale(1.0)";
+        }, 200);
+      } catch { }
+    } else {
+      el.communityIntelCard.style.display = "none";
+    }
   }
-}
 
   // Community Threat Intelligence Card (Zero-PII aggregate consensus)
   updateCommunityIntelDisplay(res.community_intel);
@@ -3590,9 +3633,9 @@ function updateCommunityIntelDisplay(community) {
       if (auth.spoof_detected || dmarc === "FAIL") {
         el.authOverallBadge.textContent = auth.spoof_type === "EMBEDDED_EMAIL_TRAP" ? "CLOAKED SPOOF"
           : auth.spoof_type === "COUSIN_DOMAIN" ? "LOOKALIKE DOMAIN"
-          : auth.spoof_type === "ROLE_IMPERSONATION" ? "ROLE SPOOF"
-          : auth.spoof_type === "REPLY_TO_MISMATCH" ? "REPLY-TO DIVERGENCE"
-          : "AUTH FAILED";
+            : auth.spoof_type === "ROLE_IMPERSONATION" ? "ROLE SPOOF"
+              : auth.spoof_type === "REPLY_TO_MISMATCH" ? "REPLY-TO DIVERGENCE"
+                : "AUTH FAILED";
         el.authOverallBadge.className = "intel-badge mismatch";
         el.authOverallBadge.style.background = "rgba(239, 68, 68, 0.2)";
         el.authOverallBadge.style.color = "#fca5a5";
@@ -3770,9 +3813,255 @@ function updateCommunityIntelDisplay(community) {
   const qrPayload = res.qr_codes_analyzed || (res.qr_codes && Array.isArray(res.qr_codes) ? res.qr_codes.map(q => ({ url: q, isUrl: true })) : (el.emailInput && el.emailInput.dataset.qrCodes ? (() => { try { return JSON.parse(el.emailInput.dataset.qrCodes).map(q => ({ url: q, isUrl: true })); } catch { return []; } })() : []));
   updateQuishingDisplay(qrPayload);
 
+  // All Features Security Breakdown (In Summary Tab)
+  function updateAllFeaturesSummary(scanRes, authData, radarData, qrData, attData) {
+    if (!el.featuresSummaryCard) return;
+    el.featuresSummaryCard.style.display = "flex";
+
+    const isEmail = scanRes.target_type === "EMAIL";
+    const overallScore = scanRes.risk_score || 0;
+    let threatCount = 0;
+    let warningCount = 0;
+
+    // --- Feature 1: Core AI Threat Engine ---
+    if (el.featEngineBadge && el.featEngineDetails) {
+      if (isEmail) {
+        const textScore = scanRes.email_text_score ?? overallScore;
+        const urlAvg = scanRes.email_url_average;
+        const attRisk = scanRes.attachments_analyzed && typeof scanRes.attachments_analyzed.risk_score === "number"
+          ? scanRes.attachments_analyzed.risk_score : 0;
+        
+        if (overallScore >= 60) {
+          threatCount++;
+          el.featEngineBadge.textContent = `THREAT (${overallScore}/100)`;
+          el.featEngineBadge.className = "feat-badge mismatch";
+        } else if (overallScore >= 35) {
+          warningCount++;
+          el.featEngineBadge.textContent = `SUSPICIOUS (${overallScore}/100)`;
+          el.featEngineBadge.className = "feat-badge warning";
+        } else {
+          el.featEngineBadge.textContent = `SAFE (${overallScore}/100)`;
+          el.featEngineBadge.className = "feat-badge verified";
+        }
+        const modelNote = scanRes.model_available ? "ONNX Active" : "Heuristics Ready";
+        el.featEngineDetails.textContent = `Text: ${textScore}/100 · URLs: ${urlAvg !== null ? `${urlAvg}/100` : "None"} · Att: ${attRisk}/100 · Engine: ${modelNote}`;
+      } else {
+        // Standalone URL
+        if (overallScore >= 60) {
+          threatCount++;
+          el.featEngineBadge.textContent = `THREAT (${overallScore}/100)`;
+          el.featEngineBadge.className = "feat-badge mismatch";
+        } else if (overallScore >= 35) {
+          warningCount++;
+          el.featEngineBadge.textContent = `SUSPICIOUS (${overallScore}/100)`;
+          el.featEngineBadge.className = "feat-badge warning";
+        } else {
+          el.featEngineBadge.textContent = `SAFE (${overallScore}/100)`;
+          el.featEngineBadge.className = "feat-badge verified";
+        }
+        el.featEngineDetails.textContent = `URL Risk: ${overallScore}/100 · Latency: ${scanRes.latency_ms || 1.2}ms · Engine: ${scanRes.model_available ? "ONNX + Heuristics" : "Heuristics Ready"}`;
+      }
+    }
+
+    // --- Feature 2: Inline QR & Quishing Defense ---
+    if (el.featQuishingBadge && el.featQuishingDetails) {
+      const qrs = Array.isArray(qrData) ? qrData : [];
+      if (qrs.length > 0) {
+        const hasQuishThreat = qrs.some(q => (q.risk_score && q.risk_score >= 50) || q.is_threat);
+        if (hasQuishThreat) {
+          threatCount++;
+          el.featQuishingBadge.textContent = `🚨 QUISHING THREAT`;
+          el.featQuishingBadge.className = "feat-badge mismatch";
+          el.featQuishingDetails.textContent = `Intercepted ${qrs.length} QR code(s). Malicious destination target flagged. Mobile bypass alert active.`;
+        } else {
+          el.featQuishingBadge.textContent = `✓ ${qrs.length} QR DECODED`;
+          el.featQuishingBadge.className = "feat-badge quishing-safe";
+          el.featQuishingDetails.textContent = `Decoded ${qrs.length} inline QR target(s) directly in browser without requiring mobile scan.`;
+        }
+      } else if (isEmail) {
+        el.featQuishingBadge.textContent = `NO QR DETECTED`;
+        el.featQuishingBadge.className = "feat-badge verified";
+        el.featQuishingDetails.textContent = `No inline or embedded QR codes detected in this message.`;
+      } else {
+        el.featQuishingBadge.textContent = `N/A (URL SCAN)`;
+        el.featQuishingBadge.className = "feat-badge neutral";
+        el.featQuishingDetails.textContent = `Inline QR code defense is active for email messages and image attachments.`;
+      }
+    }
+
+    // --- Feature 3: Sender Authentication & Spoofing Radar ---
+    if (el.featAuthBadge && el.featAuthDetails) {
+      if (authData && isEmail) {
+        const dmarc = (authData.dmarc_status || "NONE").toUpperCase();
+        const spf = (authData.spf_status || "NONE").toUpperCase();
+        const dkim = (authData.dkim_status || "NONE").toUpperCase();
+        const isSpoof = Boolean(authData.spoof_detected || dmarc === "FAIL");
+
+        if (isSpoof) {
+          threatCount++;
+          const spoofTypeLabel = authData.spoof_type === "EMBEDDED_EMAIL_TRAP" ? "CLOAKED SPOOF"
+            : authData.spoof_type === "COUSIN_DOMAIN" ? "LOOKALIKE DOMAIN"
+              : authData.spoof_type === "ROLE_IMPERSONATION" ? "ROLE SPOOF"
+                : authData.spoof_type === "REPLY_TO_MISMATCH" ? "REPLY DIVERGENCE"
+                  : "AUTH FAILED";
+          el.featAuthBadge.textContent = `🚨 ${spoofTypeLabel}`;
+          el.featAuthBadge.className = "feat-badge mismatch";
+          el.featAuthDetails.textContent = authData.details || `Sender failed authentication (DMARC: ${dmarc}, SPF: ${spf}, DKIM: ${dkim}).`;
+        } else if (dmarc === "PASS" && spf === "PASS" && dkim === "PASS") {
+          el.featAuthBadge.textContent = `✓ AUTHENTICATED`;
+          el.featAuthBadge.className = "feat-badge verified";
+          el.featAuthDetails.textContent = `DMARC: PASS · SPF: PASS · DKIM: PASS (Alignment: ${authData.alignment_status || "MATCH"}).`;
+        } else if (authData.alignment_status === "MISMATCH") {
+          warningCount++;
+          el.featAuthBadge.textContent = `⚠️ ALIGNMENT MISMATCH`;
+          el.featAuthBadge.className = "feat-badge warning";
+          el.featAuthDetails.textContent = `Header From domain does not align with MailFrom or DKIM signing identity.`;
+        } else {
+          el.featAuthBadge.textContent = `UNVERIFIED`;
+          el.featAuthBadge.className = "feat-badge neutral";
+          el.featAuthDetails.textContent = `SPF: ${spf} · DKIM: ${dkim} · DMARC: ${dmarc}. No strict authentication records published.`;
+        }
+      } else if (isEmail) {
+        el.featAuthBadge.textContent = `UNVERIFIED`;
+        el.featAuthBadge.className = "feat-badge neutral";
+        el.featAuthDetails.textContent = `Sender domain headers not provided or unverified.`;
+      } else {
+        el.featAuthBadge.textContent = `N/A (URL SCAN)`;
+        el.featAuthBadge.className = "feat-badge neutral";
+        el.featAuthDetails.textContent = `Sender authentication verification applies to email messages.`;
+      }
+    }
+
+    // --- Feature 4: Psychological Coercion & Urgency Radar ---
+    if (el.featRadarBadge && el.featRadarDetails) {
+      if (radarData && isEmail) {
+        const cogLevel = radarData.cognitive_load_level || "LOW";
+        const uScore = radarData.urgency_score || 0;
+        const aScore = radarData.authority_score || 0;
+        const fScore = radarData.financial_score || 0;
+        const cScore = radarData.credential_score || 0;
+
+        if (cogLevel === "SEVERE") {
+          threatCount++;
+          el.featRadarBadge.textContent = `🚨 SEVERE COERCION`;
+          el.featRadarBadge.className = "feat-badge mismatch";
+        } else if (cogLevel === "HIGH") {
+          threatCount++;
+          el.featRadarBadge.textContent = `HIGH COERCION`;
+          el.featRadarBadge.className = "feat-badge mismatch";
+        } else if (cogLevel === "MODERATE") {
+          warningCount++;
+          el.featRadarBadge.textContent = `MODERATE PRESSURE`;
+          el.featRadarBadge.className = "feat-badge warning";
+        } else {
+          el.featRadarBadge.textContent = `✓ LOW COERCION`;
+          el.featRadarBadge.className = "feat-badge verified";
+        }
+        const tactics = Array.isArray(radarData.detected_tactics) && radarData.detected_tactics.length > 0
+          ? `Tactics: ${radarData.detected_tactics.slice(0, 2).join(", ")}`
+          : `Pressure: Urg ${uScore}% · Auth ${aScore}% · Fin ${fScore}% · Cred ${cScore}%`;
+        el.featRadarDetails.textContent = tactics;
+      } else if (isEmail) {
+        el.featRadarBadge.textContent = `✓ LOW COERCION`;
+        el.featRadarBadge.className = "feat-badge verified";
+        el.featRadarDetails.textContent = `No psychological manipulation triggers or urgency traps detected.`;
+      } else {
+        el.featRadarBadge.textContent = `N/A (URL SCAN)`;
+        el.featRadarBadge.className = "feat-badge neutral";
+        el.featRadarDetails.textContent = `Psychological pressure radar applies to email text context.`;
+      }
+    }
+
+    // --- Feature 5: Shortlink & Redirect Chain Unroller ---
+    if (el.featRedirectBadge && el.featRedirectDetails) {
+      const urls = scanRes.urls_analyzed || [];
+      if (urls.length > 0) {
+        const redirectedUrls = urls.filter(l => (Array.isArray(l.redirect_chain) && l.redirect_chain.length > 1) || l.is_shortlink || l.is_redirect || (l.final_url && l.final_url !== l.url));
+        const hasShortlinks = redirectedUrls.length > 0;
+        const hasBadUrl = urls.some(l => (parseFloat(l.risk_score) || 0) >= 0.5);
+
+        if (hasBadUrl) {
+          threatCount++;
+          el.featRedirectBadge.textContent = `🚨 SUSPICIOUS URLS`;
+          el.featRedirectBadge.className = "feat-badge mismatch";
+          el.featRedirectDetails.textContent = `${urls.length} link(s) audited. Malicious or deceptive destination detected.`;
+        } else if (hasShortlinks) {
+          const totalHops = redirectedUrls.reduce((acc, l) => acc + (Array.isArray(l.redirect_chain) ? l.redirect_chain.length : 2), 0);
+          el.featRedirectBadge.textContent = `🔗 UNROLLED (${totalHops} HOPS)`;
+          el.featRedirectBadge.className = "feat-badge unrolled";
+          el.featRedirectDetails.textContent = `Unrolled ${redirectedUrls.length} shortlink/redirect(s) across ${totalHops} hops. SSRF defense active.`;
+        } else {
+          el.featRedirectBadge.textContent = `✓ CLEAN (${urls.length} LINKS)`;
+          el.featRedirectBadge.className = "feat-badge verified";
+          el.featRedirectDetails.textContent = `Audited ${urls.length} link(s). Direct destinations verified without evasive redirects.`;
+        }
+      } else if (isEmail) {
+        el.featRedirectBadge.textContent = `NO HYPERLINKS`;
+        el.featRedirectBadge.className = "feat-badge verified";
+        el.featRedirectDetails.textContent = `No hyperlinks found in this message body.`;
+      } else {
+        // Standalone URL scan
+        const hasRedirects = (Array.isArray(scanRes.redirect_chain) && scanRes.redirect_chain.length > 1) || Boolean(scanRes.is_shortlink || (scanRes.final_url && scanRes.final_url !== scanRes.target));
+        if (hasRedirects) {
+          const hops = Array.isArray(scanRes.redirect_chain) ? scanRes.redirect_chain.length : 2;
+          el.featRedirectBadge.textContent = `🔗 UNROLLED (${hops} HOPS)`;
+          el.featRedirectBadge.className = "feat-badge unrolled";
+          el.featRedirectDetails.textContent = `Unrolled redirect chain: Landing at ${defangUrl(scanRes.final_url || scanRes.target)}.`;
+        } else {
+          el.featRedirectBadge.textContent = `✓ DIRECT DESTINATION`;
+          el.featRedirectBadge.className = "feat-badge verified";
+          el.featRedirectDetails.textContent = `Direct URL destination verified without intermediate redirect cloaking.`;
+        }
+      }
+    }
+
+    // --- Feature 6: Attachment Threat & Double-Extension Inspector ---
+    if (el.featAttachmentBadge && el.featAttachmentDetails) {
+      const attInfo = attData || scanRes.attachments_analyzed;
+      if (attInfo && attInfo.total_attachments > 0) {
+        if (attInfo.has_dangerous_attachment) {
+          threatCount++;
+          const topThreat = (attInfo.attachments || []).find(a => a.risk_score >= 50);
+          const threatName = topThreat ? topThreat.threat_type : "THREAT DETECTED";
+          el.featAttachmentBadge.textContent = `🚨 ${threatName}`;
+          el.featAttachmentBadge.className = "feat-badge mismatch";
+          el.featAttachmentDetails.textContent = `🚨 ${attInfo.threat_count} of ${attInfo.total_attachments} file(s) contain double extensions, scripts, or cloaked traps.`;
+        } else {
+          el.featAttachmentBadge.textContent = `✓ CLEAN (${attInfo.total_attachments} FILES)`;
+          el.featAttachmentBadge.className = "feat-badge verified";
+          el.featAttachmentDetails.textContent = `Audited ${attInfo.total_attachments} file(s). No double-extension traps, RTLO, or macro payloads.`;
+        }
+      } else if (isEmail) {
+        el.featAttachmentBadge.textContent = `NO ATTACHMENTS`;
+        el.featAttachmentBadge.className = "feat-badge verified";
+        el.featAttachmentDetails.textContent = `No attached or referenced files detected in this message.`;
+      } else {
+        el.featAttachmentBadge.textContent = `N/A (URL SCAN)`;
+        el.featAttachmentBadge.className = "feat-badge neutral";
+        el.featAttachmentDetails.textContent = `Attachment security inspector applies to email attachments and files.`;
+      }
+    }
+
+    // --- Overall Features Breakdown Status Badge ---
+    if (el.featuresSummaryStatusBadge) {
+      if (threatCount > 0) {
+        el.featuresSummaryStatusBadge.textContent = `🚨 ${threatCount} THREAT${threatCount === 1 ? "" : "S"} FLAGGED`;
+        el.featuresSummaryStatusBadge.className = "intel-badge mismatch";
+      } else if (warningCount > 0) {
+        el.featuresSummaryStatusBadge.textContent = `⚠️ ${warningCount} SUSPICIOUS SIGNAL${warningCount === 1 ? "" : "S"}`;
+        el.featuresSummaryStatusBadge.className = "intel-badge warning";
+      } else {
+        el.featuresSummaryStatusBadge.textContent = `✓ ALL ENGINES CLEAN`;
+        el.featuresSummaryStatusBadge.className = "intel-badge verified";
+      }
+    }
+  }
+
+  updateAllFeaturesSummary(res, authPayload, radarPayload, qrPayload, attachmentPayload);
+
   // Remediation Card
   el.remediationText.textContent = res.recommended_action || "Standard security scrutiny applies.";
-  el.remediationCard.className   = (level === "critical" || level === "high") ? "remediation-card critical" : "remediation-card";
+  el.remediationCard.className = (level === "critical" || level === "high") ? "remediation-card critical" : "remediation-card";
 
   // Evidence Findings — use DocumentFragment to minimise reflows
   const findings = res.evidence || [];
@@ -3814,8 +4103,8 @@ function updateCommunityIntelDisplay(community) {
       const badgeClass = isHigh ? 'high' : (isMedium || hasSignals ? 'warning' : 'safe');
       const badgeText = isHigh ? `THREAT • ${(riskScore * 100).toFixed(0)}/100`
         : isMedium ? `SUSPICIOUS • ${(riskScore * 100).toFixed(0)}/100`
-        : hasSignals ? `SIGNAL • ${(riskScore * 100).toFixed(0)}/100`
-        : `SAFE • ${(riskScore * 100).toFixed(0)}/100`;
+          : hasSignals ? `SIGNAL • ${(riskScore * 100).toFixed(0)}/100`
+            : `SAFE • ${(riskScore * 100).toFixed(0)}/100`;
       const evidenceSummary = hasSignals
         ? l.evidence.slice(0, 3).map((finding) => escapeHtml(finding.evidence || finding.rule_id || "Indicator detected")).join(" · ")
         : "No configured URL threat indicators detected.";
@@ -3865,9 +4154,9 @@ function updateCommunityIntelDisplay(community) {
       const btn = e.target.closest(".link-fb-btn");
       if (!btn) return;
       e.preventDefault();
-      const url    = btn.getAttribute("data-url");
+      const url = btn.getAttribute("data-url");
       const isSafe = btn.getAttribute("data-safe") === "true";
-      const idx    = btn.getAttribute("data-idx");
+      const idx = btn.getAttribute("data-idx");
       const btnBox = el.linksList.querySelector(`#popupLinkFb_${idx}`);
       if (btnBox) btnBox.innerHTML = `<span style="font-size:9.5px;color:var(--text-muted);">Saving locally...</span>`;
       const feedback = await submitTargetFeedback(url, isSafe, "popup_batch_links");

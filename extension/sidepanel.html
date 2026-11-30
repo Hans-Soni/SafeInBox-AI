@@ -282,6 +282,133 @@
         </div>
       </div>
 
+      <!-- All Features Security Breakdown Card (In Summary Tab) -->
+      <div class="intel-card features-summary-card" id="featuresSummaryCard">
+        <div class="card-header-row">
+          <div class="card-header-title">
+            <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+            </svg>
+            <span>All Features Security Breakdown</span>
+          </div>
+          <span class="intel-badge verified" id="featuresSummaryStatusBadge">READY</span>
+        </div>
+
+        <div class="features-summary-subtext" id="featuresSummarySubtext">
+          Live multi-engine threat breakdown synthesized across all 6 defense modules:
+        </div>
+
+        <div class="features-summary-list" id="featuresSummaryList">
+          <!-- Feature 1: Core AI Threat Engine -->
+          <div class="feature-summary-row" id="featRowEngine" data-target-tab="tab-context">
+            <div class="feat-row-left">
+              <span class="feat-icon feat-icon-engine">🧠</span>
+              <div class="feat-info">
+                <div class="feat-title-line">
+                  <span class="feat-name">Feature 1: Core AI Threat Engine</span>
+                  <span class="feat-badge verified" id="featEngineBadge">SAFE (0/100)</span>
+                </div>
+                <div class="feat-details" id="featEngineDetails">Text Heuristics &amp; ML inference.</div>
+              </div>
+            </div>
+            <button class="feat-jump-btn" type="button" data-switch-tab="tab-context" title="View Context Analysis">
+              <span>Inspect</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
+            </button>
+          </div>
+
+          <!-- Feature 2: Inline QR & Quishing Defense -->
+          <div class="feature-summary-row" id="featRowQuishing" data-target-tab="tab-attachments">
+            <div class="feat-row-left">
+              <span class="feat-icon feat-icon-quishing">📱</span>
+              <div class="feat-info">
+                <div class="feat-title-line">
+                  <span class="feat-name">Feature 2: Inline QR &amp; Quishing</span>
+                  <span class="feat-badge verified" id="featQuishingBadge">NO QR DETECTED</span>
+                </div>
+                <div class="feat-details" id="featQuishingDetails">Audited for embedded QR targets &amp; mobile bypass evasion.</div>
+              </div>
+            </div>
+            <button class="feat-jump-btn" type="button" data-switch-tab="tab-attachments" title="View QR Details">
+              <span>Inspect</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
+            </button>
+          </div>
+
+          <!-- Feature 3: Sender Authentication & Spoofing Radar -->
+          <div class="feature-summary-row" id="featRowAuth" data-target-tab="tab-context">
+            <div class="feat-row-left">
+              <span class="feat-icon feat-icon-auth">🛡️</span>
+              <div class="feat-info">
+                <div class="feat-title-line">
+                  <span class="feat-name">Feature 3: Sender Spoofing &amp; Auth</span>
+                  <span class="feat-badge" id="featAuthBadge">UNVERIFIED</span>
+                </div>
+                <div class="feat-details" id="featAuthDetails">SPF, DKIM, and DMARC alignment status.</div>
+              </div>
+            </div>
+            <button class="feat-jump-btn" type="button" data-switch-tab="tab-context" title="View Sender Auth">
+              <span>Inspect</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
+            </button>
+          </div>
+
+          <!-- Feature 4: Psychological Coercion & Urgency Radar -->
+          <div class="feature-summary-row" id="featRowRadar" data-target-tab="tab-context">
+            <div class="feat-row-left">
+              <span class="feat-icon feat-icon-radar">⚡</span>
+              <div class="feat-info">
+                <div class="feat-title-line">
+                  <span class="feat-name">Feature 4: Coercion &amp; Urgency Radar</span>
+                  <span class="feat-badge verified" id="featRadarBadge">LOW COERCION</span>
+                </div>
+                <div class="feat-details" id="featRadarDetails">Urgency, authority, financial, and credential harvest cues.</div>
+              </div>
+            </div>
+            <button class="feat-jump-btn" type="button" data-switch-tab="tab-context" title="View Manipulation Radar">
+              <span>Inspect</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
+            </button>
+          </div>
+
+          <!-- Feature 5: Shortlink & Redirect Chain Unroller -->
+          <div class="feature-summary-row" id="featRowRedirect" data-target-tab="tab-url">
+            <div class="feat-row-left">
+              <span class="feat-icon feat-icon-redirect">🔗</span>
+              <div class="feat-info">
+                <div class="feat-title-line">
+                  <span class="feat-name">Feature 5: Shortlinks &amp; Redirect Unroller</span>
+                  <span class="feat-badge verified" id="featRedirectBadge">CLEAN DESTINATIONS</span>
+                </div>
+                <div class="feat-details" id="featRedirectDetails">Hop tracking, unrolled landing URLs &amp; SSRF defense.</div>
+              </div>
+            </div>
+            <button class="feat-jump-btn" type="button" data-switch-tab="tab-url" title="View Links &amp; Redirects">
+              <span>Inspect</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
+            </button>
+          </div>
+
+          <!-- Feature 6: Attachment Threat & Double-Extension Inspector -->
+          <div class="feature-summary-row" id="featRowAttachment" data-target-tab="tab-attachments">
+            <div class="feat-row-left">
+              <span class="feat-icon feat-icon-att">📎</span>
+              <div class="feat-info">
+                <div class="feat-title-line">
+                  <span class="feat-name">Feature 6: Attachment Threat Inspector</span>
+                  <span class="feat-badge verified" id="featAttachmentBadge">CLEAN ATTACHMENTS</span>
+                </div>
+                <div class="feat-details" id="featAttachmentDetails">Double-extension traps, RTLO cloaking, scripts &amp; macros.</div>
+              </div>
+            </div>
+            <button class="feat-jump-btn" type="button" data-switch-tab="tab-attachments" title="View Attachment Inspector">
+              <span>Inspect</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
       <!-- Company / Brand Intelligence Card -->
       <div class="intel-card" id="companyIntelCard">
         <div class="card-header-row">

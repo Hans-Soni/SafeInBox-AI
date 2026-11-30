@@ -384,3 +384,50 @@ test("Entire System Test: Auth State Synchronization Across Welcome Page, Side P
   assert.ok(welcomeJs.includes('type: "AUTH_STATE_CHANGED"'), "welcomeController must notify AUTH_STATE_CHANGED on saveAuth and removeAuth");
   assert.ok(welcomeJs.includes("storage.onChanged"), "welcomeController must listen to storage.onChanged");
 });
+
+// -----------------------------------------------------------------------------
+// TEST 10: All-Features Security Summary Breakdown in Side Panel
+// -----------------------------------------------------------------------------
+test("Entire System Test: All-Features Security Summary Breakdown in Side Panel", () => {
+  // 1. HTML template includes features summary card and all 6 feature rows
+  assert.ok(sidepanelHtml.includes('id="featuresSummaryCard"'), "sidepanelHtml must include featuresSummaryCard");
+  assert.ok(sidepanelHtml.includes('id="featuresSummaryStatusBadge"'), "sidepanelHtml must include featuresSummaryStatusBadge");
+  assert.ok(sidepanelHtml.includes('id="featRowEngine"'), "sidepanelHtml must include Feature 1 row");
+  assert.ok(sidepanelHtml.includes('id="featRowQuishing"'), "sidepanelHtml must include Feature 2 row");
+  assert.ok(sidepanelHtml.includes('id="featRowAuth"'), "sidepanelHtml must include Feature 3 row");
+  assert.ok(sidepanelHtml.includes('id="featRowRadar"'), "sidepanelHtml must include Feature 4 row");
+  assert.ok(sidepanelHtml.includes('id="featRowRedirect"'), "sidepanelHtml must include Feature 5 row");
+  assert.ok(sidepanelHtml.includes('id="featRowAttachment"'), "sidepanelHtml must include Feature 6 row");
+
+  // 2. All 6 feature badges and detail lines exist
+  assert.ok(sidepanelHtml.includes('id="featEngineBadge"'), "sidepanelHtml must include featEngineBadge");
+  assert.ok(sidepanelHtml.includes('id="featQuishingBadge"'), "sidepanelHtml must include featQuishingBadge");
+  assert.ok(sidepanelHtml.includes('id="featAuthBadge"'), "sidepanelHtml must include featAuthBadge");
+  assert.ok(sidepanelHtml.includes('id="featRadarBadge"'), "sidepanelHtml must include featRadarBadge");
+  assert.ok(sidepanelHtml.includes('id="featRedirectBadge"'), "sidepanelHtml must include featRedirectBadge");
+  assert.ok(sidepanelHtml.includes('id="featAttachmentBadge"'), "sidepanelHtml must include featAttachmentBadge");
+
+  // 3. Drill-down tab switching links exist on all rows
+  assert.ok(sidepanelHtml.includes('data-switch-tab="tab-context"'), "sidepanelHtml must provide tab-context switchers");
+  assert.ok(sidepanelHtml.includes('data-switch-tab="tab-url"'), "sidepanelHtml must provide tab-url switchers");
+  assert.ok(sidepanelHtml.includes('data-switch-tab="tab-attachments"'), "sidepanelHtml must provide tab-attachments switchers");
+
+  // 4. Controller implements updateAllFeaturesSummary and caches elements
+  assert.ok(sidepanelJs.includes("updateAllFeaturesSummary"), "sidepanelController must implement updateAllFeaturesSummary");
+  assert.ok(sidepanelJs.includes("el.featuresSummaryCard ="), "sidepanelController must cache featuresSummaryCard");
+  assert.ok(sidepanelJs.includes("el.featEngineBadge ="), "sidepanelController must cache featEngineBadge");
+  assert.ok(sidepanelJs.includes("el.featQuishingBadge ="), "sidepanelController must cache featQuishingBadge");
+  assert.ok(sidepanelJs.includes("el.featAuthBadge ="), "sidepanelController must cache featAuthBadge");
+  assert.ok(sidepanelJs.includes("el.featRadarBadge ="), "sidepanelController must cache featRadarBadge");
+  assert.ok(sidepanelJs.includes("el.featRedirectBadge ="), "sidepanelController must cache featRedirectBadge");
+  assert.ok(sidepanelJs.includes("el.featAttachmentBadge ="), "sidepanelController must cache featAttachmentBadge");
+
+  // 5. CSS styles exist for features summary card and badges
+  const sidepanelCss = fs.readFileSync(path.resolve("extension/src/ui/sidepanel.css"), "utf8");
+  assert.ok(sidepanelCss.includes(".features-summary-card"), "sidepanel.css must style .features-summary-card");
+  assert.ok(sidepanelCss.includes(".feature-summary-row"), "sidepanel.css must style .feature-summary-row");
+  assert.ok(sidepanelCss.includes(".feat-badge.verified"), "sidepanel.css must style .feat-badge.verified");
+  assert.ok(sidepanelCss.includes(".feat-badge.mismatch"), "sidepanel.css must style .feat-badge.mismatch");
+  assert.ok(sidepanelCss.includes(".feat-badge.unrolled"), "sidepanel.css must style .feat-badge.unrolled");
+  assert.ok(sidepanelCss.includes(".feat-badge.quishing-safe"), "sidepanel.css must style .feat-badge.quishing-safe");
+});

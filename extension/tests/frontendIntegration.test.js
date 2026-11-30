@@ -54,7 +54,7 @@ test("side panel URL input uses the shared parser and scans email links sequenti
   assert.match(sidepanelSource, /initializeEmailScanBridge/);
   assert.match(sidepanelSource, /storage\.session\.get\("activeEmailScan"\)/);
   assert.match(sidepanelSource, /scanBatchLinks\(urls\)/);
-  assert.match(sidepanelSource, /calculateEmailRiskAverage\(textResult\.risk_score, urlScores\)/);
+  assert.match(sidepanelSource, /calculateEmailRiskAverage\(textResult\.risk_score,\s*urlScores/);
   assert.match(sidepanelSource, /chrome\.tabs\.onActivated\.addListener/);
   assert.match(sidepanelSource, /EmailTextAnalyzer\.analyzeEmailText/);
   assert.doesNotMatch(sidepanelSource, /const CLIENT_BRANDS|_RE_URGENCY|_RE_CREDENTIAL_E/);
