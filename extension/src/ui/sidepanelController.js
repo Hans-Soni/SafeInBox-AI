@@ -1862,12 +1862,19 @@ async function saveAuthSession(token, user, refreshToken = null, preserveSavedAt
       safeinbox_user_session: { email: user.email, name: user.full_name || user.email.split("@")[0] },
       cloudBackendEnabled: true
     });
+    // Direct runtime message broadcast for instantaneous multi-tab sync
+    try {
+      if (chrome.runtime && chrome.runtime.sendMessage) {
+        chrome.runtime.sendMessage({ type: "AUTH_STATE_CHANGED", isAuthenticated: true }).catch(() => {});
+      }
+    } catch {}
   } else {
     try {
       localStorage.setItem("safeinbox_auth", JSON.stringify(sessionObj));
     } catch { }
   }
   refreshAuthState();
+  await refreshCurrentActiveEmail();
 }
 
 async function refreshAccessToken() {
@@ -1947,6 +1954,7 @@ async function clearAuthSession() {
   }
   if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.sendMessage) {
     chrome.runtime.sendMessage({ type: "CLEAR_AUTH_CACHE" }, () => { });
+    chrome.runtime.sendMessage({ type: "AUTH_STATE_CHANGED", isAuthenticated: false }, () => { });
   }
 
   // 3. Clear all form inputs and reset rate limit failure counter
@@ -2308,6 +2316,7 @@ function initAuthManager() {
       let authenticated = false;
       let token = null;
       let user = null;
+      let refreshToken = null;
 
       // 1. Attempt Backend API authentication with 2FA OTP verification
       try {
@@ -2541,294 +2550,326 @@ function initAuthManager() {
         if (el.btnSubmitSignUp) el.btnSubmitSignUp.disabled = false;
       }
     });
+  }
 
-    // Side panel OTP Timer Handlers
-    function startSidePanelOtpTimers(expiresInSec = 600, resendCooldownSec = 60) {
-      stopSidePanelOtpTimers();
+  // Side panel OTP Timer Handlers (shared across SignUp, SignIn, and Password Update)
+  function startSidePanelOtpTimers(expiresInSec = 600, resendCooldownSec = 60) {
+    stopSidePanelOtpTimers();
 
-      let expireLeft = expiresInSec;
-      function updateExpireDisplay() {
-        if (!el.authOtpCountdown) return;
-        const mins = Math.floor(expireLeft / 60);
-        const secs = expireLeft % 60;
-        el.authOtpCountdown.textContent = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
-        if (expireLeft <= 0) {
-          clearInterval(spOtpCountdownInterval);
-          setAuthStatus(el.authOtpStatus, "Verification code has expired. Please request a new code.", "error");
-        }
-        expireLeft--;
+    let expireLeft = expiresInSec;
+    function updateExpireDisplay() {
+      if (!el.authOtpCountdown) return;
+      const mins = Math.floor(expireLeft / 60);
+      const secs = expireLeft % 60;
+      el.authOtpCountdown.textContent = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+      if (expireLeft <= 0) {
+        clearInterval(spOtpCountdownInterval);
+        setAuthStatus(el.authOtpStatus, "Verification code has expired. Please request a new code.", "error");
       }
-      updateExpireDisplay();
-      spOtpCountdownInterval = setInterval(updateExpireDisplay, 1000);
-
-      let cooldownLeft = resendCooldownSec;
-      function updateCooldownDisplay() {
-        if (!el.btnAuthResendOtp || !el.authOtpResendCooldown) return;
-        if (cooldownLeft <= 0) {
-          clearInterval(spOtpCooldownInterval);
-          el.btnAuthResendOtp.disabled = false;
-          el.btnAuthResendOtp.style.opacity = "1";
-          el.authOtpResendCooldown.textContent = "Ready";
-        } else {
-          el.btnAuthResendOtp.disabled = true;
-          el.btnAuthResendOtp.style.opacity = "0.5";
-          el.authOtpResendCooldown.textContent = `${cooldownLeft}s`;
-          cooldownLeft--;
-        }
-      }
-      updateCooldownDisplay();
-      spOtpCooldownInterval = setInterval(updateCooldownDisplay, 1000);
+      expireLeft--;
     }
+    updateExpireDisplay();
+    spOtpCountdownInterval = setInterval(updateExpireDisplay, 1000);
 
-    // Submit OTP in Side Panel (supports SignUp, SignIn 2FA, and Password Update)
-    if (el.btnSubmitAuthVerifyOtp) {
-      el.btnSubmitAuthVerifyOtp.addEventListener("click", async () => {
-        if (!pendingSidePanelOtp && !pendingSidePanelSignUp) return;
+    let cooldownLeft = resendCooldownSec;
+    function updateCooldownDisplay() {
+      if (!el.btnAuthResendOtp || !el.authOtpResendCooldown) return;
+      if (cooldownLeft <= 0) {
+        clearInterval(spOtpCooldownInterval);
+        el.btnAuthResendOtp.disabled = false;
+        el.btnAuthResendOtp.style.opacity = "1";
+        el.authOtpResendCooldown.textContent = "Ready";
+      } else {
+        el.btnAuthResendOtp.disabled = true;
+        el.btnAuthResendOtp.style.opacity = "0.5";
+        el.authOtpResendCooldown.textContent = `${cooldownLeft}s`;
+        cooldownLeft--;
+      }
+    }
+    updateCooldownDisplay();
+    spOtpCooldownInterval = setInterval(updateCooldownDisplay, 1000);
+  }
 
-        const currentOtp = pendingSidePanelOtp || { flow: "signup", ...pendingSidePanelSignUp };
-        const flow = currentOtp.flow || "signup";
-        const email = currentOtp.email;
-        const otp = el.authOtpCodeInput ? el.authOtpCodeInput.value.trim() : "";
-
-        if (!/^\d{6}$/.test(otp)) {
-          setAuthStatus(el.authOtpStatus, "Please enter the complete 6-digit numeric verification code.", "error");
-          return;
+  // Keyboard shortcut: Pressing Enter or typing 6 digits in OTP input
+  if (el.authOtpCodeInput) {
+    el.authOtpCodeInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        if (el.btnSubmitAuthVerifyOtp && !el.btnSubmitAuthVerifyOtp.disabled) {
+          el.btnSubmitAuthVerifyOtp.click();
         }
-
-        setAuthStatus(el.authOtpStatus, "Verifying code...", "info");
-        el.btnSubmitAuthVerifyOtp.disabled = true;
-
-        const baseUrl = getBackendBaseUrl();
-
-        // 1. SIGN IN OTP FLOW
-        if (flow === "signin") {
-          let token = null;
-          let user = null;
-          try {
-            const resp = await fetch(`${baseUrl}/api/v1/auth/signin/verify-otp`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ email, otp })
-            });
-            const data = await resp.json().catch(() => ({}));
-            if (!resp.ok) {
-              setAuthStatus(el.authOtpStatus, data.detail || `Sign in verification failed (HTTP ${resp.status})`, "error");
-              el.btnSubmitAuthVerifyOtp.disabled = false;
-              return;
-            }
-            token = data.access_token;
-            const refreshToken = data.refresh_token || null;
-            user = data.user;
-          } catch (err) {
-            setAuthStatus(el.authOtpStatus, "❌ Unable to connect to server to verify code.", "error");
-            el.btnSubmitAuthVerifyOtp.disabled = false;
-            return;
-          }
-
-          // Cache credentials locally so offline local fallback works reliably
-          if (pendingSidePanelOtp && pendingSidePanelOtp.password) {
-            try {
-              const existingUsers = await getRegisteredUsersLocal();
-              if (!existingUsers[email]) {
-                const salt = generateCryptoSalt();
-                const passwordHash = await hashPasswordPBKDF2(pendingSidePanelOtp.password, salt);
-                existingUsers[email] = {
-                  email,
-                  full_name: user.full_name || email.split("@")[0],
-                  salt,
-                  password_hash: passwordHash,
-                  password_changed_at: user.password_changed_at || new Date().toISOString(),
-                  password_history: [],
-                  created_at: user.created_at || new Date().toISOString()
-                };
-                if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
-                  await new Promise(r => chrome.storage.local.set({ safeinbox_registered_users: existingUsers }, r));
-                } else if (typeof localStorage !== "undefined") {
-                  localStorage.setItem("safeinbox_registered_users", JSON.stringify(existingUsers));
-                }
-              }
-            } catch { }
-          }
-
-          resetSignInFailures();
-          await saveAuthSession(token, user, refreshToken, false);
-          stopSidePanelOtpTimers();
-          pendingSidePanelOtp = null;
-          pendingSidePanelSignUp = null;
-          if (el.authSignInForm) el.authSignInForm.reset();
-          if (el.authOtpCodeInput) el.authOtpCodeInput.value = "";
-          setAuthStatus(el.authOtpStatus, "✓ Signed in successfully!", "success");
-          setTimeout(() => {
-            closeAuthModal();
-            if (el.btnSubmitAuthVerifyOtp) el.btnSubmitAuthVerifyOtp.disabled = false;
-          }, 600);
-          return;
+      }
+    });
+    el.authOtpCodeInput.addEventListener("input", () => {
+      const val = el.authOtpCodeInput.value.trim();
+      if (/^\d{6}$/.test(val)) {
+        if (el.btnSubmitAuthVerifyOtp && !el.btnSubmitAuthVerifyOtp.disabled) {
+          el.btnSubmitAuthVerifyOtp.click();
         }
+      }
+    });
+  }
 
-        // 2. PASSWORD UPDATE OTP FLOW
-        if (flow === "change_password") {
-          try {
-            const resp = await fetch(`${baseUrl}/api/v1/auth/password/verify-otp`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ email, otp })
-            });
-            const data = await resp.json().catch(() => ({}));
-            if (!resp.ok) {
-              setAuthStatus(el.authOtpStatus, data.detail || `Password update failed (HTTP ${resp.status})`, "error");
-              el.btnSubmitAuthVerifyOtp.disabled = false;
-              return;
-            }
-          } catch (err) {
-            setAuthStatus(el.authOtpStatus, "❌ Unable to connect to server to verify password update.", "error");
-            el.btnSubmitAuthVerifyOtp.disabled = false;
-            return;
-          }
+  // Submit OTP in Side Panel (supports SignUp, SignIn 2FA, and Password Update)
+  if (el.btnSubmitAuthVerifyOtp) {
+    el.btnSubmitAuthVerifyOtp.addEventListener("click", async () => {
+      const targetEmailEl = document.getElementById("authOtpTargetEmail");
+      const fallbackEmail = (targetEmailEl ? targetEmailEl.textContent.trim().toLowerCase() : "") ||
+        (el.authSignInEmail ? el.authSignInEmail.value.trim().toLowerCase() : "");
 
-          // Update local session
-          const authData = await new Promise(r => {
-            if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
-              chrome.storage.local.get(["safeinbox_auth"], r);
-            } else {
-              r({});
-            }
-          });
-          if (authData && authData.safeinbox_auth && authData.safeinbox_auth.user) {
-            authData.safeinbox_auth.user.password_changed_at = new Date().toISOString();
-            authData.safeinbox_auth.user.password_expired = false;
-            await saveAuthSession(authData.safeinbox_auth.token, authData.safeinbox_auth.user);
-          }
+      const currentOtp = pendingSidePanelOtp || pendingSidePanelSignUp || (fallbackEmail ? { flow: "signin", email: fallbackEmail } : null);
+      if (!currentOtp || !currentOtp.email) {
+        setAuthStatus(el.authOtpStatus, "Authentication session context missing. Please try signing in again.", "error");
+        return;
+      }
 
-          stopSidePanelOtpTimers();
-          pendingSidePanelOtp = null;
-          if (el.authChangePasswordForm) el.authChangePasswordForm.reset();
-          if (el.authOtpCodeInput) el.authOtpCodeInput.value = "";
-          setAuthStatus(el.authOtpStatus, "✓ Password updated successfully!", "success");
-          setTimeout(() => {
-            if (el.authOtpVerificationView) el.authOtpVerificationView.style.display = "none";
-            if (el.authSignedInView) el.authSignedInView.style.display = "block";
-            if (el.authPasswordExpiryNotice) el.authPasswordExpiryNotice.style.display = "none";
-            if (el.btnSubmitAuthVerifyOtp) el.btnSubmitAuthVerifyOtp.disabled = false;
-          }, 800);
-          return;
-        }
+      const flow = currentOtp.flow || "signin";
+      const email = currentOtp.email;
+      const otp = (el.authOtpCodeInput ? el.authOtpCodeInput.value : "").trim();
 
-        // 3. SIGN UP OTP FLOW
-        const { fullName, salt, passwordHash } = currentOtp;
+      if (!/^\d{6}$/.test(otp)) {
+        setAuthStatus(el.authOtpStatus, "Please enter the complete 6-digit numeric verification code.", "error");
+        return;
+      }
+
+      setAuthStatus(el.authOtpStatus, "Verifying code...", "info");
+      el.btnSubmitAuthVerifyOtp.disabled = true;
+
+      const baseUrl = getBackendBaseUrl();
+
+      // 1. SIGN IN OTP FLOW
+      if (flow === "signin") {
         let token = null;
         let user = null;
-
+        let refreshToken = null;
         try {
-          const resp = await fetch(`${baseUrl}/api/v1/auth/signup/verify-otp`, {
+          const resp = await fetch(`${baseUrl}/api/v1/auth/signin/verify-otp`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ email, otp })
           });
-
           const data = await resp.json().catch(() => ({}));
           if (!resp.ok) {
-            setAuthStatus(el.authOtpStatus, data.detail || `Verification failed (HTTP ${resp.status})`, "error");
+            setAuthStatus(el.authOtpStatus, data.detail || `Sign in verification failed (HTTP ${resp.status})`, "error");
             el.btnSubmitAuthVerifyOtp.disabled = false;
             return;
           }
-
           token = data.access_token;
-          const refreshToken = data.refresh_token || null;
+          refreshToken = data.refresh_token || null;
           user = data.user;
         } catch (err) {
-          setAuthStatus(el.authOtpStatus, "❌ Unable to connect to server to verify OTP.", "error");
+          setAuthStatus(el.authOtpStatus, "❌ Unable to connect to server to verify code.", "error");
           el.btnSubmitAuthVerifyOtp.disabled = false;
           return;
         }
 
-        // Save to registered users store enforcing 1-email-1-account
-        try {
-          await saveRegisteredUserLocal(email, fullName, passwordHash, salt);
-        } catch (dupErr) {
-          setAuthStatus(el.authOtpStatus, dupErr.message, "error");
-          el.btnSubmitAuthVerifyOtp.disabled = false;
-          return;
+        // Cache credentials locally so offline local fallback works reliably
+        if (currentOtp.password) {
+          try {
+            const existingUsers = await getRegisteredUsersLocal();
+            if (!existingUsers[email]) {
+              const salt = generateCryptoSalt();
+              const passwordHash = await hashPasswordPBKDF2(currentOtp.password, salt);
+              existingUsers[email] = {
+                email,
+                full_name: user.full_name || email.split("@")[0],
+                salt,
+                password_hash: passwordHash,
+                password_changed_at: user.password_changed_at || new Date().toISOString(),
+                password_history: [],
+                created_at: user.created_at || new Date().toISOString()
+              };
+              if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
+                await new Promise(r => chrome.storage.local.set({ safeinbox_registered_users: existingUsers }, r));
+              } else if (typeof localStorage !== "undefined") {
+                localStorage.setItem("safeinbox_registered_users", JSON.stringify(existingUsers));
+              }
+            }
+          } catch { }
         }
-        await saveAuthSession(token, user, refreshToken);
 
+        resetSignInFailures();
+        await saveAuthSession(token, user, refreshToken, false);
         stopSidePanelOtpTimers();
         pendingSidePanelOtp = null;
         pendingSidePanelSignUp = null;
-        if (el.authSignUpForm) el.authSignUpForm.reset();
+        if (el.authSignInForm) el.authSignInForm.reset();
         if (el.authOtpCodeInput) el.authOtpCodeInput.value = "";
-
-        setAuthStatus(el.authOtpStatus, "✓ Account created successfully!", "success");
+        setAuthStatus(el.authOtpStatus, "✓ Signed in successfully!", "success");
         setTimeout(() => {
           closeAuthModal();
           if (el.btnSubmitAuthVerifyOtp) el.btnSubmitAuthVerifyOtp.disabled = false;
         }, 600);
-      });
-    }
+        return;
+      }
 
-    // Resend OTP in Side Panel
-    if (el.btnAuthResendOtp) {
-      el.btnAuthResendOtp.addEventListener("click", async () => {
-        const currentOtp = pendingSidePanelOtp || pendingSidePanelSignUp;
-        if (!currentOtp) return;
-        const email = currentOtp.email;
-        const flow = currentOtp.flow || "signup";
-
-        setAuthStatus(el.authOtpStatus, "Requesting fresh verification code...", "info");
-        el.btnAuthResendOtp.disabled = true;
-
+      // 2. PASSWORD UPDATE OTP FLOW
+      if (flow === "change_password") {
         try {
-          const baseUrl = getBackendBaseUrl();
-          let endpoint = `${baseUrl}/api/v1/auth/signup/resend-otp`;
-          let body = JSON.stringify({ email });
-          let headers = { "Content-Type": "application/json" };
-
-          if (flow === "signin") {
-            endpoint = `${baseUrl}/api/v1/auth/signin/resend-otp`;
-          } else if (flow === "change_password") {
-            endpoint = `${baseUrl}/api/v1/auth/password/request-otp`;
-            body = JSON.stringify({
-              current_password: currentOtp.currentPassword,
-              new_password: currentOtp.newPassword
-            });
-            const authData = await new Promise(r => chrome.storage.local.get(["safeinbox_auth"], r));
-            if (authData && authData.safeinbox_auth && authData.safeinbox_auth.token) {
-              headers["Authorization"] = `Bearer ${authData.safeinbox_auth.token}`;
-            }
-          }
-
-          const resp = await fetch(endpoint, { method: "POST", headers, body });
+          const resp = await fetch(`${baseUrl}/api/v1/auth/password/verify-otp`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email, otp })
+          });
           const data = await resp.json().catch(() => ({}));
           if (!resp.ok) {
-            setAuthStatus(el.authOtpStatus, data.detail || `Could not resend code (HTTP ${resp.status})`, "error");
+            setAuthStatus(el.authOtpStatus, data.detail || `Password update failed (HTTP ${resp.status})`, "error");
+            el.btnSubmitAuthVerifyOtp.disabled = false;
             return;
           }
-
-          setAuthStatus(el.authOtpStatus, "✓ Fresh verification code dispatched to your email.", "success");
-          startSidePanelOtpTimers(data.expires_in_seconds || 600, data.resend_cooldown_seconds || 60);
         } catch (err) {
-          setAuthStatus(el.authOtpStatus, "Could not contact server to resend code.", "error");
+          setAuthStatus(el.authOtpStatus, "❌ Unable to connect to server to verify password update.", "error");
+          el.btnSubmitAuthVerifyOtp.disabled = false;
+          return;
         }
-      });
-    }
 
-    // Back button in Side Panel OTP View
-    if (el.btnAuthBackToSignUp) {
-      el.btnAuthBackToSignUp.addEventListener("click", () => {
-        stopSidePanelOtpTimers();
-        const flow = pendingSidePanelOtp ? pendingSidePanelOtp.flow : "signup";
-        pendingSidePanelOtp = null;
-        pendingSidePanelSignUp = null;
-        if (el.authOtpVerificationView) el.authOtpVerificationView.style.display = "none";
-        if (flow === "signin" && el.authSignInForm) {
-          el.authSignInForm.style.display = "flex";
-        } else if (flow === "change_password") {
-          if (el.authSignedInView) el.authSignedInView.style.display = "block";
-        } else if (el.authSignUpForm) {
-          el.authSignUpForm.style.display = "flex";
+        // Update local session
+        const authData = await new Promise(r => {
+          if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
+            chrome.storage.local.get(["safeinbox_auth"], r);
+          } else {
+            r({});
+          }
+        });
+        if (authData && authData.safeinbox_auth && authData.safeinbox_auth.user) {
+          authData.safeinbox_auth.user.password_changed_at = new Date().toISOString();
+          authData.safeinbox_auth.user.password_expired = false;
+          await saveAuthSession(authData.safeinbox_auth.token, authData.safeinbox_auth.user);
         }
-        setAuthStatus(el.authOtpStatus, "", "info");
-      });
-    }
+
+        stopSidePanelOtpTimers();
+        pendingSidePanelOtp = null;
+        if (el.authChangePasswordForm) el.authChangePasswordForm.reset();
+        if (el.authOtpCodeInput) el.authOtpCodeInput.value = "";
+        setAuthStatus(el.authOtpStatus, "✓ Password updated successfully!", "success");
+        setTimeout(() => {
+          if (el.authOtpVerificationView) el.authOtpVerificationView.style.display = "none";
+          if (el.authSignedInView) el.authSignedInView.style.display = "block";
+          if (el.authPasswordExpiryNotice) el.authPasswordExpiryNotice.style.display = "none";
+          if (el.btnSubmitAuthVerifyOtp) el.btnSubmitAuthVerifyOtp.disabled = false;
+        }, 800);
+        return;
+      }
+
+      // 3. SIGN UP OTP FLOW
+      const { fullName, salt, passwordHash } = currentOtp;
+      let token = null;
+      let user = null;
+      let refreshToken = null;
+
+      try {
+        const resp = await fetch(`${baseUrl}/api/v1/auth/signup/verify-otp`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, otp })
+        });
+
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          setAuthStatus(el.authOtpStatus, data.detail || `Verification failed (HTTP ${resp.status})`, "error");
+          el.btnSubmitAuthVerifyOtp.disabled = false;
+          return;
+        }
+
+        token = data.access_token;
+        refreshToken = data.refresh_token || null;
+        user = data.user;
+      } catch (err) {
+        setAuthStatus(el.authOtpStatus, "❌ Unable to connect to server to verify OTP.", "error");
+        el.btnSubmitAuthVerifyOtp.disabled = false;
+        return;
+      }
+
+      // Save to registered users store enforcing 1-email-1-account
+      try {
+        await saveRegisteredUserLocal(email, fullName, passwordHash, salt);
+      } catch (dupErr) {
+        setAuthStatus(el.authOtpStatus, dupErr.message, "error");
+        el.btnSubmitAuthVerifyOtp.disabled = false;
+        return;
+      }
+      await saveAuthSession(token, user, refreshToken);
+
+      stopSidePanelOtpTimers();
+      pendingSidePanelOtp = null;
+      pendingSidePanelSignUp = null;
+      if (el.authSignUpForm) el.authSignUpForm.reset();
+      if (el.authOtpCodeInput) el.authOtpCodeInput.value = "";
+
+      setAuthStatus(el.authOtpStatus, "✓ Account created successfully!", "success");
+      setTimeout(() => {
+        closeAuthModal();
+        if (el.btnSubmitAuthVerifyOtp) el.btnSubmitAuthVerifyOtp.disabled = false;
+      }, 600);
+    });
+  }
+
+  // Resend OTP in Side Panel
+  if (el.btnAuthResendOtp) {
+    el.btnAuthResendOtp.addEventListener("click", async () => {
+      const targetEmailEl = document.getElementById("authOtpTargetEmail");
+      const fallbackEmail = (targetEmailEl ? targetEmailEl.textContent.trim().toLowerCase() : "") ||
+        (el.authSignInEmail ? el.authSignInEmail.value.trim().toLowerCase() : "");
+      const currentOtp = pendingSidePanelOtp || pendingSidePanelSignUp || (fallbackEmail ? { flow: "signin", email: fallbackEmail } : null);
+      if (!currentOtp || !currentOtp.email) return;
+      const email = currentOtp.email;
+      const flow = currentOtp.flow || "signin";
+
+      setAuthStatus(el.authOtpStatus, "Requesting fresh verification code...", "info");
+      el.btnAuthResendOtp.disabled = true;
+
+      try {
+        const baseUrl = getBackendBaseUrl();
+        let endpoint = `${baseUrl}/api/v1/auth/signup/resend-otp`;
+        let body = JSON.stringify({ email });
+        let headers = { "Content-Type": "application/json" };
+
+        if (flow === "signin") {
+          endpoint = `${baseUrl}/api/v1/auth/signin/resend-otp`;
+        } else if (flow === "change_password") {
+          endpoint = `${baseUrl}/api/v1/auth/password/request-otp`;
+          body = JSON.stringify({
+            current_password: currentOtp.currentPassword,
+            new_password: currentOtp.newPassword
+          });
+          const authData = await new Promise(r => chrome.storage.local.get(["safeinbox_auth"], r));
+          if (authData && authData.safeinbox_auth && authData.safeinbox_auth.token) {
+            headers["Authorization"] = `Bearer ${authData.safeinbox_auth.token}`;
+          }
+        }
+
+        const resp = await fetch(endpoint, { method: "POST", headers, body });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          setAuthStatus(el.authOtpStatus, data.detail || `Could not resend code (HTTP ${resp.status})`, "error");
+          return;
+        }
+
+        setAuthStatus(el.authOtpStatus, "✓ Fresh verification code dispatched to your email.", "success");
+        startSidePanelOtpTimers(data.expires_in_seconds || 600, data.resend_cooldown_seconds || 60);
+      } catch (err) {
+        setAuthStatus(el.authOtpStatus, "Could not contact server to resend code.", "error");
+      }
+    });
+  }
+
+  // Back button in Side Panel OTP View
+  if (el.btnAuthBackToSignUp) {
+    el.btnAuthBackToSignUp.addEventListener("click", () => {
+      stopSidePanelOtpTimers();
+      const flow = pendingSidePanelOtp ? pendingSidePanelOtp.flow : "signup";
+      pendingSidePanelOtp = null;
+      pendingSidePanelSignUp = null;
+      if (el.authOtpVerificationView) el.authOtpVerificationView.style.display = "none";
+      if (flow === "signin" && el.authSignInForm) {
+        el.authSignInForm.style.display = "flex";
+      } else if (flow === "change_password") {
+        if (el.authSignedInView) el.authSignedInView.style.display = "block";
+      } else if (el.authSignUpForm) {
+        el.authSignUpForm.style.display = "flex";
+      }
+      setAuthStatus(el.authOtpStatus, "", "info");
+    });
   }
 
   // Change Password Form submission enforcing monthly rotation & novelty with OTP authorization

@@ -41,6 +41,19 @@
 
 ## Change log
 
+### 2026-11-30 — Fix Side Panel OTP Verification & Multi-Tab Auth Synchronization
+
+- **Side Panel OTP Verification Scoping & Reference Fix (`extension/src/ui/sidepanelController.js`)**:
+  - Resolved fatal `ReferenceError: refreshToken is not defined` that occurred upon submitting the 6-digit OTP in the Side Panel: `refreshToken` was previously declared with `const` strictly inside a `try { ... }` block and then referenced outside `try` in `saveAuthSession(token, user, refreshToken, false)`, throwing an unhandled reference exception that blocked session authorization.
+  - Declared `let refreshToken = null;` at the flow scope for both Sign In and Sign Up verification handlers, safely storing tokens from `data.refresh_token`.
+  - Moved OTP verification event listeners (`btnSubmitAuthVerifyOtp`, `btnAuthResendOtp`, `btnAuthBackToSignUp`, and `startSidePanelOtpTimers`) out of the nested `if (el.authSignUpForm)` block to the top-level of `initAuthManager()`, ensuring OTP verification handlers are universally available across Sign-In 2FA, Sign-Up, and Password Update flows.
+  - Added keyboard accessibility and auto-submit: pressing `Enter` or inputting all 6 numeric digits in `#authOtpCodeInput` now automatically triggers verification.
+  - Added multi-tab sync and live scan trigger: `saveAuthSession` and `clearAuthSession` now directly dispatch `{ type: "AUTH_STATE_CHANGED" }` runtime messages and trigger `refreshCurrentActiveEmail()`, instantly unlocking and scanning open emails across all active webmail tabs without requiring a reload.
+- **Validation Performed**:
+  - Updated `extension/tests/authSecurity.test.js` to assert Sign-In OTP endpoints and `AUTH_STATE_CHANGED` broadcast wiring.
+  - Verified JavaScript syntax via `node -c extension/src/ui/sidepanelController.js`.
+  - Unit & Integration test suite (`npm test`): **125 passed, 0 failed** across all test suites in 38.61s.
+
 ### 2026-11-30 — Frontend Comprehensive Audit: CIA Hardening, Non-Blocking Toast System & UI/UX Polish
 
 - **Availability & Non-Blocking Analyst UX (`extension/src/ui/sidepanelController.js`, `extension/sidepanel.html`, `extension/src/ui/sidepanel.css`)**:

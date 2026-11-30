@@ -296,6 +296,14 @@ test("Auth Security: Email OTP Verification UI, countdown timer, and request/ver
     sidepanelJs.includes("/api/v1/auth/signup/resend-otp"),
     "Sidepanel must support resending OTP code"
   );
+  assert.ok(
+    sidepanelJs.includes("/api/v1/auth/signin/verify-otp"),
+    "Sidepanel must verify sign-in OTP code"
+  );
+  assert.ok(
+    sidepanelJs.includes('type: "AUTH_STATE_CHANGED"'),
+    "Sidepanel must broadcast AUTH_STATE_CHANGED upon saving auth session"
+  );
 
   assert.ok(
     welcomeJs.includes("/api/v1/auth/signup/request-otp"),
@@ -304,6 +312,10 @@ test("Auth Security: Email OTP Verification UI, countdown timer, and request/ver
   assert.ok(
     welcomeJs.includes("/api/v1/auth/signup/verify-otp"),
     "Welcome controller must verify OTP code before activating session"
+  );
+  assert.ok(
+    welcomeJs.includes("/api/v1/auth/signin/verify-otp"),
+    "Welcome controller must verify sign-in OTP code"
   );
   assert.ok(
     welcomeJs.includes("/api/v1/auth/signup/resend-otp"),
