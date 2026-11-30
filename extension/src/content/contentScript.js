@@ -538,9 +538,26 @@ async function processSingleEmailContainer(containerEl, clientType) {
     </div>
   `;
 
+  // BANNER 3: ATTACHMENTS & MEDIA SCANNING (Initial progress state)
+  const banner3El = document.createElement("div");
+  banner3El.className = "aegisai-auto-banner medium aegisai-attachment-banner";
+  banner3El.innerHTML = `
+    <div class="aegisai-banner-main">
+      <div class="aegisai-banner-icon">📎</div>
+      <div class="aegisai-banner-info">
+        <div class="aegisai-banner-title">
+          <span id="aegisBanner3Title">SafeInbox AI — Auditing Attachments &amp; QR Codes…</span>
+          <span class="aegisai-banner-score-pill" id="aegisBanner3Pill">Scanning</span>
+        </div>
+        <div class="aegisai-banner-summary" id="aegisBanner3Summary">Auditing file extensions, double-extension traps, and inline QR codes…</div>
+      </div>
+    </div>
+  `;
+
   bannerContainer.innerHTML = "";
   bannerContainer.appendChild(banner1El);
   bannerContainer.appendChild(banner2El);
+  bannerContainer.appendChild(banner3El);
 
   // STEP 1: SCAN ALL URLS FOR BANNER 1
   const urlScanMap = new Map();
@@ -674,6 +691,10 @@ async function processSingleEmailContainer(containerEl, clientType) {
     }
   }
 
+  // Update side panel with QR codes and attachments
+  emailData.qr_codes = qrResults.filter(q => q.isUrl).map(q => q.url);
+  notifySidePanelOfEmail(emailData, emailUrls, qrResults);
+
   // RENDER PERMANENT BANNER 1 (URLs ONLY)
   renderUrlSecurityBanner(banner1El, urlScanMap, emailData);
 
@@ -734,6 +755,9 @@ async function processSingleEmailContainer(containerEl, clientType) {
   // RENDER PERMANENT BANNER 2 (CONTENT & TEXT ONLY)
   renderContentSecurityBanner(banner2El, emailVerdict, emailData);
   highlightSuspiciousSentences(emailData.bodyEl, emailVerdict.threat_vectors || []);
+
+  // RENDER PERMANENT BANNER 3 (ATTACHMENTS & QR CODES)
+  renderAttachmentSecurityBanner(banner3El, emailVerdict.attachments_analyzed, qrResults, emailData);
 
   // Record into 15-Day Security Digest Audit Store
   try {
@@ -1034,23 +1058,12 @@ function renderUrlSecurityBanner(bannerEl, urlScanMap, emailData) {
 
   // Build URL cards for Banner 1
   let cardsHtml = "";
-  const hasQuishing = Array.from(urlScanMap.values()).some(r => r.isFromQrCode);
-  const quishingAlertHtml = hasQuishing ? `
-    <div class="aegisai-quishing-alert-box" style="display:flex !important; align-items:center !important; gap:10px !important; background:rgba(124, 58, 237, 0.2) !important; border:1px solid #7c3aed !important; border-radius:8px !important; padding:10px 14px !important; margin-bottom:12px !important;">
-      <span style="font-size:20px !important;">📱</span>
-      <div>
-        <div style="font-size:12px !important; font-weight:700 !important; color:#c4b5fd !important;">Quishing Defense Alert: Embedded QR Code Destination Intercepted</div>
-        <div style="font-size:11.5px !important; color:#e2e8f0 !important; margin-top:2px !important;">
-          SafeInbox AI intercepted the hidden QR destination URL before you scan with your mobile device. Audited below.
-        </div>
-      </div>
-    </div>` : "";
-
-  if (totalUrls === 0 && !hasQuishing) {
+  if (totalUrls === 0) {
     cardsHtml = `<div class="aegisai-scan-no-items safe">No hyperlinks found. This does not verify the email itself as safe.</div>`;
   } else {
     let idx = 0;
     urlScanMap.forEach((uRes, u) => {
+      if (uRes.isFromQrCode) return; // QR codes are handled in Banner 3 (Attachments & Media Scanning)
       const uScore  = uRes.risk_score || 0;
       const hasSignals = (uRes.evidence || []).length > 0;
       const uClass  = uRes.scanError ? "warning" : uScore >= 80 ? "threat" : uScore >= 50 || hasSignals ? "warning" : "safe";
@@ -1068,9 +1081,6 @@ function renderUrlSecurityBanner(bannerEl, urlScanMap, emailData) {
       const communityHtml = (uRes.community_intel && (uRes.community_intel.flagged || uRes.community_intel.threat_count > 0))
         ? `<div class="aegisai-url-evidence" style="color:#ff6b7d !important; font-weight:600 !important;">🛡️ Community Alert: ${uRes.community_intel.threat_count} users flagged this URL as a threat</div>`
         : "";
-      const qrBadgeHtml = uRes.isFromQrCode
-        ? `<span class="aegisai-qr-badge" style="background:#7c3aed !important; color:#ffffff !important; font-size:10px !important; font-weight:700 !important; padding:2px 7px !important; border-radius:4px !important; margin-right:6px !important; flex-shrink:0 !important; display:inline-flex !important; align-items:center !important; gap:3px !important;">📱 QR CODE</span>`
-        : "";
 
       const isShortlink = Boolean(uRes.is_shortlink) || (typeof RedirectUnroller !== "undefined" && RedirectUnroller.isShortlinkDomain(u));
       const hasRedirect = (Array.isArray(uRes.redirect_chain) && uRes.redirect_chain.length > 1) || Boolean(uRes.final_url && uRes.final_url !== u);
@@ -1086,7 +1096,6 @@ function renderUrlSecurityBanner(bannerEl, urlScanMap, emailData) {
         <div class="aegisai-url-card ${uClass}" id="aegisaiUrlCard_${idx}" style="max-width:100% !important; box-sizing:border-box !important; overflow:hidden !important; background:rgba(16,21,47,0.9) !important; border:1px solid #384358 !important;">
           <div class="aegisai-url-card-top" style="display:flex !important; align-items:flex-start !important; justify-content:space-between !important; gap:10px !important; width:100% !important; box-sizing:border-box !important;">
             <div style="display:flex !important; align-items:center !important; flex:1 1 auto !important; min-width:0 !important; flex-wrap:wrap !important; gap:4px !important;">
-              ${qrBadgeHtml}
               ${redirectBadgeHtml}
               <a href="${escapeHtml(u)}" class="aegisai-url-text aegisai-banner-url-link" data-url="${escapeHtml(u)}" target="_blank" rel="noopener noreferrer" title="Click to visit destination: ${escapeHtml(u)}" style="font-family:'JetBrains Mono',Consolas,monospace !important; font-size:11.5px !important; color:#FFA586 !important; word-break:break-all !important; overflow-wrap:anywhere !important; white-space:normal !important; min-width:0 !important; flex:1 1 auto !important; text-decoration:underline !important; cursor:pointer !important;">${escapeHtml(defanged)}</a>
             </div>
@@ -1118,10 +1127,9 @@ function renderUrlSecurityBanner(bannerEl, urlScanMap, emailData) {
         <div class="aegisai-banner-summary">${escapeHtml(summaryText)}</div>
         <div class="aegisai-banner-urls-section">
           <div class="aegisai-banner-urls-header">
-            <span>Audited Hyperlinks (${totalUrls + (hasQuishing ? urlScanMap.size - totalUrls : 0)})</span>
+            <span>Audited Hyperlinks (${totalUrls}) · Feature 5 Redirect Unroller</span>
             <span class="aegisai-ml-badge">Browser Feedback</span>
           </div>
-          ${quishingAlertHtml}
           ${cardsHtml}
         </div>
       </div>
@@ -1253,22 +1261,11 @@ function renderContentSecurityBanner(bannerEl, verdict, emailData) {
           </div>
         </div>` : ""}
 
-        ${verdict.threat_vectors && verdict.threat_vectors.includes("QUISHING_QR_CODE_THREAT") ? `
-        <div class="aegisai-quishing-intel-box" style="display:flex !important; align-items:center !important; gap:10px !important; background:rgba(124, 58, 237, 0.22) !important; border:1px solid #7c3aed !important; border-radius:8px !important; padding:8px 12px !important; margin:10px 0 !important;">
-          <span style="font-size:18px !important;">📱</span>
-          <div>
-            <div style="font-size:12px !important; font-weight:700 !important; color:#c4b5fd !important;">Quishing Defense: Embedded QR Code Intercepted</div>
-            <div style="font-size:11.5px !important; color:#cbd5e1 !important;">
-              An embedded QR code was detected in this message. SafeInbox AI extracted and audited the hidden target without requiring mobile scanning.
-            </div>
-          </div>
-        </div>` : ""}
-
         ${verdict.manipulation_radar && verdict.manipulation_radar.dominant_tactic && verdict.manipulation_radar.dominant_tactic !== "NONE" ? `
         <div class="aegisai-manipulation-radar-box" style="display:flex !important; flex-direction:column !important; gap:6px !important; background:rgba(192, 132, 252, 0.12) !important; border:1px solid rgba(192, 132, 252, 0.35) !important; border-radius:8px !important; padding:9px 12px !important; margin:10px 0 !important;">
           <div style="display:flex !important; justify-content:space-between !important; align-items:center !important;">
             <div style="display:flex !important; align-items:center !important; gap:6px !important; font-size:12px !important; font-weight:700 !important; color:#d8b4fe !important;">
-              <span>🧭 Manipulation Radar:</span>
+              <span>🧭 Feature 4: Manipulation &amp; Coercion Radar</span>
               <span style="font-size:10.5px !important; padding:2px 7px !important; border-radius:4px !important; background:${verdict.manipulation_radar.cognitive_load_level === "SEVERE" ? "rgba(239, 68, 68, 0.3)" : "rgba(168, 85, 247, 0.25)"} !important; color:${verdict.manipulation_radar.cognitive_load_level === "SEVERE" ? "#fca5a5" : "#e9d5ff"} !important; border:1px solid ${verdict.manipulation_radar.cognitive_load_level === "SEVERE" ? "#ef4444" : "#a855f7"} !important;">${escapeHtml(verdict.manipulation_radar.cognitive_load_level)} COERCION</span>
             </div>
             <span style="font-size:11px !important; color:#cbd5e1 !important; font-weight:600 !important;">Dominant: ${escapeHtml(verdict.manipulation_radar.dominant_tactic)}</span>
@@ -1285,34 +1282,13 @@ function renderContentSecurityBanner(bannerEl, verdict, emailData) {
         <div class="aegisai-auth-spoof-box" style="display:flex !important; flex-direction:column !important; gap:6px !important; background:rgba(239, 68, 68, 0.12) !important; border:1px solid rgba(239, 68, 68, 0.4) !important; border-radius:8px !important; padding:9px 12px !important; margin:10px 0 !important;">
           <div style="display:flex !important; justify-content:space-between !important; align-items:center !important;">
             <div style="display:flex !important; align-items:center !important; gap:6px !important; font-size:12px !important; font-weight:700 !important; color:#fca5a5 !important;">
-              <span>🛡️ Sender Spoofing Alert:</span>
+              <span>🛡️ Feature 3: Sender Spoofing &amp; Auth Alert</span>
               <span style="font-size:10.5px !important; padding:2px 7px !important; border-radius:4px !important; background:rgba(239, 68, 68, 0.3) !important; color:#fca5a5 !important; border:1px solid #ef4444 !important;">${escapeHtml(verdict.auth_intelligence.spoof_type)}</span>
             </div>
             <span style="font-size:11px !important; color:#fca5a5 !important; font-weight:600 !important;">DMARC: ${escapeHtml(verdict.auth_intelligence.dmarc_status)} | SPF: ${escapeHtml(verdict.auth_intelligence.spf_status)}</span>
           </div>
           <div style="font-size:11.5px !important; color:#cbd5e1 !important; line-height:1.4 !important;">
             ${escapeHtml(verdict.auth_intelligence.details || "Sender identity fails domain validation or uses deceptive cloaking.")}
-          </div>
-        </div>` : ""}
-
-        ${verdict.attachments_analyzed && verdict.attachments_analyzed.has_dangerous_attachment ? `
-        <div class="aegisai-attachment-threat-box" style="display:flex !important; flex-direction:column !important; gap:6px !important; background:rgba(239, 68, 68, 0.14) !important; border:1px solid rgba(239, 68, 68, 0.45) !important; border-radius:8px !important; padding:10px 14px !important; margin:10px 0 !important;">
-          <div style="display:flex !important; justify-content:space-between !important; align-items:center !important;">
-            <div style="display:flex !important; align-items:center !important; gap:6px !important; font-size:12px !important; font-weight:700 !important; color:#fca5a5 !important;">
-              <span>📎 Suspicious Attachment Alert:</span>
-              <span style="font-size:10.5px !important; padding:2px 7px !important; border-radius:4px !important; background:#ef4444 !important; color:#ffffff !important; font-weight:700 !important;">${escapeHtml(verdict.attachments_analyzed.attachments.find(a => a.risk_score >= 50)?.threat_type || "DANGEROUS FILE")}</span>
-            </div>
-            <span style="font-size:11px !important; color:#fca5a5 !important; font-weight:700 !important;">${verdict.attachments_analyzed.threat_count} threat file${verdict.attachments_analyzed.threat_count !== 1 ? "s" : ""}</span>
-          </div>
-          <div style="display:flex !important; flex-direction:column !important; gap:4px !important; margin-top:2px !important;">
-            ${verdict.attachments_analyzed.attachments.filter(a => a.risk_score >= 50).map(a => `
-              <div style="font-size:11.5px !important; color:#f8fafc !important; line-height:1.4 !important; background:rgba(0,0,0,0.25) !important; padding:5px 8px !important; border-radius:4px !important;">
-                <strong>⚠️ ${escapeHtml(a.defanged_name)}:</strong> ${escapeHtml(a.details)}
-              </div>
-            `).join("")}
-          </div>
-          <div style="font-size:11px !important; color:#fca5a5 !important; margin-top:2px !important; font-weight:600 !important;">
-            🛡️ Guidance: Do not open or run these files. Attackers disguise executables and scripts behind double extensions or disk images.
           </div>
         </div>` : ""}
 
@@ -1431,6 +1407,162 @@ function renderContentSecurityBanner(bannerEl, verdict, emailData) {
       toggleBtn.textContent    = vis ? "Details" : "Hide";
     });
   }
+}
+
+/**
+ * =============================================================================
+ * BANNER 3: ATTACHMENTS & MEDIA SCANNING
+ * Contains:
+ * - Feature 6: Suspicious Attachment File Extension & Double-Extension Trap
+ * - Feature 2: Inline QR Code Phishing / Quishing Defense
+ * =============================================================================
+ */
+function renderAttachmentSecurityBanner(bannerEl, attachmentSummary, qrResults, emailData) {
+  const attachments = (attachmentSummary && Array.isArray(attachmentSummary.attachments)) ? attachmentSummary.attachments : [];
+  const totalAttachments = attachmentSummary ? (attachmentSummary.total_attachments || 0) : attachments.length;
+  const hasDangerousAttachment = Boolean(attachmentSummary && attachmentSummary.has_dangerous_attachment);
+  const threatCount = attachmentSummary ? (attachmentSummary.threat_count || 0) : 0;
+  const attachmentRiskScore = attachmentSummary ? (attachmentSummary.risk_score || 0) : 0;
+
+  const qrs = Array.isArray(qrResults) ? qrResults : [];
+  const qrCount = qrs.length;
+  const hasQuishing = qrs.some(q => q.isUrl || (q.risk_score && q.risk_score >= 50));
+
+  let themeClass = "medium";
+  let icon = "📎";
+  let title = "NO ATTACHMENTS OR QR CODES DETECTED";
+  let pillText = "0 Files / 0 QR";
+  let summaryText = "No attached files, double-extension traps, or embedded QR codes detected in this message.";
+
+  if (hasDangerousAttachment) {
+    themeClass = "critical";
+    icon = "🚨";
+    title = "CRITICAL TRAP — SUSPICIOUS ATTACHMENT PAYLOAD DETECTED";
+    pillText = `Threat Score: ${attachmentRiskScore}/100 · Critical Payload`;
+    summaryText = `SafeInbox AI intercepted ${threatCount} high-risk attachment(s) disguised with deceptive extensions or executable traps.`;
+  } else if (hasQuishing) {
+    themeClass = "high";
+    icon = "📱";
+    title = "QUISHING DEFENSE — INLINE QR CODE DETECTED";
+    pillText = `${qrCount} QR Code${qrCount === 1 ? "" : "s"} · Quishing Alert`;
+    summaryText = `SafeInbox AI intercepted and audited hidden QR code destinations. Do not scan unsolicited QR codes on mobile devices.`;
+  } else if (totalAttachments > 0) {
+    themeClass = "safe";
+    icon = "📎";
+    title = "ATTACHMENTS SCANNING — VERIFIED EXTENSIONS";
+    pillText = `${totalAttachments} File${totalAttachments === 1 ? "" : "s"} · Verified Clean`;
+    summaryText = `All ${totalAttachments} attached or referenced files were audited for double-extension traps, script disguises, and archive traps. No threat indicators found.`;
+  }
+
+  bannerEl.className = `aegisai-auto-banner ${themeClass} aegisai-attachment-banner`;
+
+  // Build Feature 6 (Attachments) HTML
+  let attachmentsSectionHtml = "";
+  if (totalAttachments > 0) {
+    const fileItemsHtml = attachments.map(a => {
+      const isThreat = a.risk_score >= 50;
+      const uClass = isThreat ? "threat" : "safe";
+      const badgeStyle = isThreat
+        ? "background:rgba(239, 68, 68, 0.25) !important; color:#fca5a5 !important; border:1px solid #ef4444 !important;"
+        : "background:rgba(16, 185, 129, 0.2) !important; color:#6ee7b7 !important; border:1px solid #10b981 !important;";
+      const threatLabel = a.threat_type || (isThreat ? "SUSPICIOUS FILE" : "VERIFIED EXTENSION");
+      return `
+        <div class="aegisai-attachment-item ${uClass}" style="background:rgba(16,21,47,0.8) !important; border:1px solid #384358 !important; border-radius:8px !important; padding:8px 12px !important; margin-bottom:6px !important;">
+          <div style="display:flex !important; justify-content:space-between !important; align-items:center !important; gap:8px !important;">
+            <div style="display:flex !important; align-items:center !important; gap:6px !important; font-family:'JetBrains Mono',Consolas,monospace !important; font-size:11.5px !important; color:#f8fafc !important; font-weight:600 !important; word-break:break-all !important;">
+              <span>${isThreat ? "⚠️" : "📄"}</span>
+              <span>${escapeHtml(a.defanged_name || a.filename)}</span>
+            </div>
+            <span style="font-size:10px !important; font-weight:700 !important; padding:2px 7px !important; border-radius:4px !important; flex-shrink:0 !important; ${badgeStyle}">${escapeHtml(threatLabel)}</span>
+          </div>
+          ${a.details ? `<div style="font-size:11px !important; color:${isThreat ? "#fca5a5" : "#94a3b8"} !important; margin-top:4px !important; line-height:1.4 !important;">${escapeHtml(a.details)}</div>` : ""}
+        </div>
+      `;
+    }).join("");
+
+    attachmentsSectionHtml = `
+      <div class="aegisai-banner-attachments-section" style="margin-top:10px !important;">
+        <div style="display:flex !important; justify-content:space-between !important; align-items:center !important; margin-bottom:6px !important; font-size:12px !important; font-weight:700 !important; color:#FFA586 !important;">
+          <span>📎 Feature 6: Attached &amp; Referenced Files (${totalAttachments})</span>
+          <span style="font-size:10.5px !important; color:#94a3b8 !important;">Double-Extension &amp; Trap Defense</span>
+        </div>
+        ${fileItemsHtml}
+        ${hasDangerousAttachment ? `
+          <div style="font-size:11px !important; color:#fca5a5 !important; background:rgba(239, 68, 68, 0.15) !important; border:1px solid rgba(239, 68, 68, 0.35) !important; border-radius:6px !important; padding:6px 10px !important; margin-top:6px !important; font-weight:600 !important;">
+            🛡️ Security Advice: Do not download, extract, or execute these files. Attackers disguise executables (.exe, .scr) or script payloads behind decoy extensions (.pdf.exe) or container disk images (.iso).
+          </div>
+        ` : ""}
+      </div>
+    `;
+  } else {
+    attachmentsSectionHtml = `
+      <div class="aegisai-banner-attachments-section" style="margin-top:8px !important;">
+        <div style="font-size:11.5px !important; color:#34d399 !important; display:flex !important; align-items:center !important; gap:6px !important;">
+          <span>✓</span>
+          <span>Feature 6: No attached documents, executables, or double-extension traps detected.</span>
+        </div>
+      </div>
+    `;
+  }
+
+  // Build Feature 2 (Quishing / Inline QR Code) HTML
+  let qrSectionHtml = "";
+  if (qrCount > 0) {
+    const qrItemsHtml = qrs.map((q, idx) => {
+      const defangedQr = q.url ? q.url.replace(/\./g, "[.]").replace(/http:\/\//gi, "hxxp://").replace(/https:\/\//gi, "hxxps://") : (q.rawData || "QR target");
+      return `
+        <div class="aegisai-qr-item" style="background:rgba(124, 58, 237, 0.15) !important; border:1px solid rgba(124, 58, 237, 0.4) !important; border-radius:8px !important; padding:8px 12px !important; margin-bottom:6px !important;">
+          <div style="display:flex !important; justify-content:space-between !important; align-items:center !important; gap:8px !important;">
+            <div style="display:flex !important; align-items:center !important; gap:6px !important; font-family:'JetBrains Mono',Consolas,monospace !important; font-size:11.5px !important; color:#c4b5fd !important; font-weight:600 !important; word-break:break-all !important;">
+              <span>📱</span>
+              <span>QR #${idx + 1}: ${escapeHtml(defangedQr)}</span>
+            </div>
+            <span style="font-size:10px !important; font-weight:700 !important; padding:2px 7px !important; border-radius:4px !important; flex-shrink:0 !important; background:rgba(124, 58, 237, 0.3) !important; color:#e9d5ff !important; border:1px solid #7c3aed !important;">INTERCEPTED</span>
+          </div>
+          <div style="font-size:11px !important; color:#cbd5e1 !important; margin-top:4px !important; line-height:1.4 !important;">
+            Target URL extracted without mobile scanning. Audited for credential harvesting and phishing parameters.
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    qrSectionHtml = `
+      <div class="aegisai-banner-qr-section" style="margin-top:12px !important; border-top:1px solid rgba(255,255,255,0.08) !important; padding-top:10px !important;">
+        <div style="display:flex !important; justify-content:space-between !important; align-items:center !important; margin-bottom:6px !important; font-size:12px !important; font-weight:700 !important; color:#c4b5fd !important;">
+          <span>📱 Feature 2: Inline QR Code Phishing Defense (${qrCount})</span>
+          <span style="font-size:10.5px !important; color:#a78bfa !important;">Anti-Quishing Radar</span>
+        </div>
+        ${qrItemsHtml}
+        <div style="font-size:11px !important; color:#e9d5ff !important; background:rgba(124, 58, 237, 0.18) !important; border:1px solid rgba(124, 58, 237, 0.45) !important; border-radius:6px !important; padding:6px 10px !important; margin-top:6px !important; font-weight:600 !important;">
+          🛡️ Mobile Scan Warning: Attackers use email QR codes specifically because phone cameras bypass desktop secure email gateways and endpoint protection. Do not scan with personal devices.
+        </div>
+      </div>
+    `;
+  } else {
+    qrSectionHtml = `
+      <div class="aegisai-banner-qr-section" style="margin-top:8px !important; border-top:1px solid rgba(255,255,255,0.08) !important; padding-top:8px !important;">
+        <div style="font-size:11.5px !important; color:#34d399 !important; display:flex !important; align-items:center !important; gap:6px !important;">
+          <span>✓</span>
+          <span>Feature 2: No inline or embedded QR codes detected in email message body.</span>
+        </div>
+      </div>
+    `;
+  }
+
+  bannerEl.innerHTML = `
+    <div class="aegisai-banner-main">
+      <div class="aegisai-banner-icon">${icon}</div>
+      <div class="aegisai-banner-info">
+        <div class="aegisai-banner-title">
+          <span>${title}</span>
+          <span class="aegisai-banner-score-pill">${pillText}</span>
+        </div>
+        <div class="aegisai-banner-summary">${escapeHtml(summaryText)}</div>
+        ${attachmentsSectionHtml}
+        ${qrSectionHtml}
+      </div>
+    </div>
+  `;
 }
 
 /**
@@ -1570,7 +1702,10 @@ function adaptEmailUrlResult(result) {
   };
 }
 
-function notifySidePanelOfEmail(emailData, urls) {
+function notifySidePanelOfEmail(emailData, urls, qrResults = []) {
+  const qrCodes = Array.isArray(qrResults) && qrResults.length > 0
+    ? qrResults.filter(q => q.isUrl).map(q => q.url)
+    : (Array.isArray(emailData.qr_codes) ? emailData.qr_codes : []);
   chrome.runtime.sendMessage({
     type: "EMAIL_SCAN_OPENED",
     email: {
@@ -1584,6 +1719,7 @@ function notifySidePanelOfEmail(emailData, urls) {
       text: emailData.cleanPayloadText,
       bodyText: emailData.cleanBodyText,
       urls,
+      qr_codes: qrCodes,
       attachments: emailData.attachments || []
     }
   }, (response) => {

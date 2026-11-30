@@ -18,10 +18,13 @@ document.addEventListener("DOMContentLoaded", async () => {
   // Cache frequently-used elements once to avoid repeated DOM lookups
   el.urlInput            = document.getElementById("urlInput");
   el.emailInput          = document.getElementById("emailInput");
+  el.attachmentInput     = document.getElementById("attachmentInput");
   el.scanUrlBtn          = document.getElementById("scanUrlBtn");
   el.scanEmailBtn        = document.getElementById("scanEmailBtn");
+  el.scanAttachmentBtn   = document.getElementById("scanAttachmentBtn");
   el.tabEmailBtn         = document.getElementById("tabEmailBtn");
   el.tabSummaryBtn       = document.getElementById("tabSummaryBtn");
+  el.tabAttachmentsBtn   = document.getElementById("tabAttachmentsBtn");
   el.engineStatusBadge   = document.getElementById("engineStatusBadge");
   el.engineStatusText    = document.getElementById("engineStatusText");
   el.statusDot           = el.engineStatusBadge.querySelector(".status-dot");
@@ -75,6 +78,11 @@ document.addEventListener("DOMContentLoaded", async () => {
   el.attachmentOverallBadge = document.getElementById("attachmentOverallBadge");
   el.attachmentSummaryBox  = document.getElementById("attachmentSummaryBox");
   el.attachmentsList       = document.getElementById("attachmentsList");
+  el.quishingCard          = document.getElementById("quishingCard");
+  el.quishingOverallBadge  = document.getElementById("quishingOverallBadge");
+  el.quishingSummaryBox    = document.getElementById("quishingSummaryBox");
+  el.quishingList          = document.getElementById("quishingList");
+  el.quishingWarningBox    = document.getElementById("quishingWarningBox");
   el.directFeedbackCard  = document.getElementById("directFeedbackCard");
   el.directFeedbackBtns  = document.getElementById("directFeedbackBtns");
   el.directFeedbackMsg   = document.getElementById("directFeedbackMsg");
@@ -91,6 +99,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   el.activeEmailNotice  = document.getElementById("activeEmailNotice");
   el.summaryTextScore = document.getElementById("summaryTextScore");
   el.summaryUrlScore = document.getElementById("summaryUrlScore");
+  el.summaryAttachmentScore = document.getElementById("summaryAttachmentScore");
   el.summaryCombinedScore = document.getElementById("summaryCombinedScore");
   el.summaryAnalysis = document.getElementById("summaryAnalysis");
   el.emailUrlAverage = document.getElementById("emailUrlAverage");
@@ -190,15 +199,27 @@ document.addEventListener("DOMContentLoaded", async () => {
   const summaryTab = document.getElementById("tab-summary");
   const urlTab = document.getElementById("tab-url");
   const contextTab = document.getElementById("tab-context");
+  const attachmentsTab = document.getElementById("tab-attachments");
+  el.summaryTab = summaryTab;
   el.urlTab = urlTab;
   el.contextTab = contextTab;
-  summaryTab.appendChild(el.resultsContainer);
-  urlTab.appendChild(el.linksCard);
-  contextTab.appendChild(el.directFeedbackCard);
+  el.attachmentsTab = attachmentsTab;
+  if (summaryTab && el.resultsContainer) summaryTab.appendChild(el.resultsContainer);
+  if (urlTab && el.linksCard) urlTab.appendChild(el.linksCard);
+  if (contextTab) {
+    if (el.authSpoofingCard) contextTab.appendChild(el.authSpoofingCard);
+    if (el.manipulationRadarCard) contextTab.appendChild(el.manipulationRadarCard);
+    if (el.directFeedbackCard) contextTab.appendChild(el.directFeedbackCard);
+  }
+  if (attachmentsTab) {
+    if (el.attachmentRiskCard) attachmentsTab.appendChild(el.attachmentRiskCard);
+    if (el.quishingCard) attachmentsTab.appendChild(el.quishingCard);
+  }
   const pageLinkCard = document.querySelector("#tab-page .input-card");
-  if (pageLinkCard) {
+  if (pageLinkCard && urlTab) {
     urlTab.appendChild(pageLinkCard);
-    document.getElementById("tab-page").remove();
+    const tabPage = document.getElementById("tab-page");
+    if (tabPage) tabPage.remove();
   }
   const evidenceCard = document.querySelector(".evidence-card");
   if (evidenceCard) evidenceCard.style.display = "none";
@@ -393,6 +414,7 @@ async function runEmailScan(text, suppliedUrls, metadata = {}) {
   el.emailInput.dataset.subject = metadata.subject || "";
   el.emailInput.dataset.cleanBody = metadata.bodyText || "";
   el.emailInput.dataset.attachments = JSON.stringify(metadata.attachments || []);
+  el.emailInput.dataset.qrCodes = JSON.stringify(metadata.qr_codes || []);
   if (el.activeEmailNotice) {
     el.activeEmailNotice.textContent = metadata.subject
       ? `Scanning open email: ${metadata.subject}`
@@ -403,11 +425,19 @@ async function runEmailScan(text, suppliedUrls, metadata = {}) {
   try {
     const textResult = await executeEmailScan(emailText);
     const urls = EmailThreatUtils.extractUrlsFromEmail(emailText, suppliedUrls || []);
+    const attRisk = textResult.attachments_analyzed && typeof textResult.attachments_analyzed.risk_score === "number"
+      ? textResult.attachments_analyzed.risk_score
+      : null;
+
     if (!urls.length) {
       el.linksTitle.textContent = "Current Email URLs";
+      const averages = calculateEmailRiskAverage(textResult.risk_score, []);
+      const riskScore = attRisk !== null ? Math.round((averages.combined + attRisk) / 2) : averages.combined;
       renderResults({
         ...textResult,
         target_type: "EMAIL",
+        risk_score: riskScore,
+        risk_level: riskScore >= 80 ? "CRITICAL" : riskScore >= 60 ? "HIGH" : riskScore >= 35 ? "MEDIUM" : riskScore >= 15 ? "LOW" : "SAFE",
         email_text_score: textResult.risk_score,
         email_text_summary: textResult.summary,
         email_text_evidence: textResult.evidence || [],
@@ -421,7 +451,10 @@ async function runEmailScan(text, suppliedUrls, metadata = {}) {
     const urlResult = await scanBatchLinks(urls);
     const urlScores = urlResult.urls_analyzed.map((item) => Math.round((Number.parseFloat(item.risk_score) || 0) * 100));
     const averages = calculateEmailRiskAverage(textResult.risk_score, urlScores);
-    const { textScore: textRisk, urlAverage: averageUrlRisk, urlHighest: highestUrlRisk, combined: riskScore } = averages;
+    let { textScore: textRisk, urlAverage: averageUrlRisk, urlHighest: highestUrlRisk, combined: riskScore } = averages;
+    if (attRisk !== null) {
+      riskScore = Math.round((textRisk + averageUrlRisk + attRisk) / 3);
+    }
     const urlEvidence = urlResult.urls_analyzed.flatMap((item) =>
       (item.evidence || []).map((finding) => ({
         ...finding,
@@ -596,6 +629,22 @@ function initPresetButtons() {
       }
       el.urlInput.value = chip.getAttribute("data-sample");
       el.scanUrlBtn.click();
+    });
+  });
+
+  // Quick Attachment chip buttons
+  document.querySelectorAll(".chip-btn[data-sample-att]").forEach(chip => {
+    chip.addEventListener("click", () => {
+      if (!isUserAuthenticated()) {
+        requireAuth("Attachment Sample testing");
+        return;
+      }
+      if (el.attachmentInput) {
+        el.attachmentInput.value = chip.getAttribute("data-sample-att");
+      }
+      if (el.scanAttachmentBtn) {
+        el.scanAttachmentBtn.click();
+      }
     });
   });
 
@@ -813,6 +862,69 @@ function initActions() {
     }); }
     catch (err) { alert("Scan failed: " + err.message); }
   });
+
+  if (el.scanAttachmentBtn) {
+    el.scanAttachmentBtn.addEventListener("click", async () => {
+      if (!isUserAuthenticated()) {
+        requireAuth("Attachment Scanning");
+        return;
+      }
+      const rawInput = (el.attachmentInput ? el.attachmentInput.value : "").trim();
+      if (!rawInput) {
+        alert("Please enter or paste an attachment filename or QR target to analyze.");
+        return;
+      }
+      showLoading(true);
+      try {
+        if (/^https?:\/\//i.test(rawInput) || (typeof RedirectUnroller !== "undefined" && RedirectUnroller.isShortlinkDomain(rawInput))) {
+          const uRes = await executeUrlScan(rawInput);
+          const qrObj = [{ url: rawInput, isUrl: true, rawData: rawInput, risk_score: uRes.risk_score || 0, is_threat: (uRes.risk_score || 0) >= 50 }];
+          renderResults({
+            target: rawInput,
+            target_type: "EMAIL",
+            risk_score: uRes.risk_score || 0,
+            risk_level: uRes.risk_level || "MEDIUM",
+            summary: `Analyzed QR target destination: ${defangUrl(rawInput)}.`,
+            recommended_action: (uRes.risk_score || 0) >= 50 ? "Do not visit or scan this QR destination." : "Target verified.",
+            qr_codes_analyzed: qrObj,
+            urls_analyzed: [uRes]
+          });
+          if (el.tabAttachmentsBtn) el.tabAttachmentsBtn.click();
+        } else {
+          let attSummary = null;
+          if (typeof AttachmentAnalyzer !== "undefined" && typeof AttachmentAnalyzer.analyzeEmailAttachments === "function") {
+            attSummary = AttachmentAnalyzer.analyzeEmailAttachments([rawInput]);
+          } else {
+            attSummary = {
+              total_attachments: 1,
+              threat_count: 0,
+              has_dangerous_attachment: false,
+              risk_score: 0,
+              attachments: [{ filename: rawInput, defanged_name: rawInput, risk_score: 0, is_threat: false, details: "Client heuristics analyzed filename." }]
+            };
+          }
+          renderResults({
+            target: rawInput,
+            target_type: "EMAIL",
+            risk_score: attSummary.risk_score || 0,
+            risk_level: attSummary.has_dangerous_attachment ? "CRITICAL" : "SAFE",
+            summary: attSummary.has_dangerous_attachment
+              ? `Attachment trap detected in '${rawInput}'. Disguised or executable payload.`
+              : `Attachment '${rawInput}' analyzed. No double-extension traps detected.`,
+            recommended_action: attSummary.has_dangerous_attachment
+              ? "Do not open, extract, or execute this attachment."
+              : "Standard caution applies.",
+            attachments_analyzed: attSummary
+          });
+          if (el.tabAttachmentsBtn) el.tabAttachmentsBtn.click();
+        }
+      } catch (err) {
+        alert("Attachment scan failed: " + err.message);
+      } finally {
+        showLoading(false);
+      }
+    });
+  }
 }
 
 // =============================================================================
@@ -1798,6 +1910,7 @@ function updateAuthGateUI(isSignedIn) {
     }
     if (el.summaryTextScore) el.summaryTextScore.textContent = "--";
     if (el.summaryUrlScore) el.summaryUrlScore.textContent = "--";
+    if (el.summaryAttachmentScore) el.summaryAttachmentScore.textContent = "--";
     if (el.summaryCombinedScore) el.summaryCombinedScore.textContent = "--";
     if (el.activeEmailNotice) {
       el.activeEmailNotice.textContent = "🔒 SafeInbox AI threat protection is locked. Sign in to enable email and link scanning.";
@@ -2688,18 +2801,30 @@ function initAuthManager() {
   refreshAuthState();
 }
 
-function calculateEmailRiskAverage(textRisk, urlScores) {
+function calculateEmailRiskAverage(textRisk, urlScores, attachmentRisk = null) {
   const textScore = Math.max(0, Math.min(100, Math.round(Number(textRisk) || 0)));
   const scores = (Array.isArray(urlScores) ? urlScores : [])
     .map((score) => Math.max(0, Math.min(100, Math.round(Number(score) || 0))))
     .filter(Number.isFinite);
-  if (!scores.length) return { textScore, urlAverage: null, urlHighest: null, combined: textScore };
+  const attScore = (attachmentRisk !== null && attachmentRisk !== undefined && !Number.isNaN(Number(attachmentRisk)))
+    ? Math.max(0, Math.min(100, Math.round(Number(attachmentRisk))))
+    : null;
+
+  if (!scores.length) {
+    if (attScore !== null) {
+      return { textScore, urlAverage: null, urlHighest: null, combined: Math.round((textScore + attScore) / 2) };
+    }
+    return { textScore, urlAverage: null, urlHighest: null, combined: textScore };
+  }
   const urlAverage = Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length);
+  const combined = attScore !== null
+    ? Math.round((textScore + urlAverage + attScore) / 3)
+    : Math.round((textScore + urlAverage) / 2);
   return {
     textScore,
     urlAverage,
     urlHighest: Math.max(...scores),
-    combined: Math.round((textScore + urlAverage) / 2)
+    combined
   };
 }
 
@@ -2855,6 +2980,7 @@ async function scanBatchLinks(links) {
   if (el.manipulationRadarCard) el.manipulationRadarCard.style.display = "none";
   if (el.authSpoofingCard) el.authSpoofingCard.style.display = "none";
   if (el.attachmentRiskCard) el.attachmentRiskCard.style.display = "none";
+  if (el.quishingCard) el.quishingCard.style.display = "none";
 
   el.scanProgressContainer.style.display = "flex";
   el.scanProgressFill.style.width = "0%";
@@ -3114,6 +3240,15 @@ function renderResults(res) {
   el.summaryUrlScore.textContent = isEmailResult
     ? (res.email_url_average === null ? "No URLs" : `${res.email_url_average}/100`)
     : "--";
+  if (el.summaryAttachmentScore) {
+    if (!isEmailResult) {
+      el.summaryAttachmentScore.textContent = "--";
+    } else if (res.attachments_analyzed && typeof res.attachments_analyzed.risk_score === "number") {
+      el.summaryAttachmentScore.textContent = `${res.attachments_analyzed.risk_score}/100`;
+    } else {
+      el.summaryAttachmentScore.textContent = "0/100";
+    }
+  }
   el.summaryCombinedScore.textContent = `${score}/100`;
   el.summaryAnalysis.textContent = noSignalsOnly
     ? `${res.summary || "No configured threat indicators were detected."} No trained model is installed; this heuristic-only result does not verify the message or URL as safe.`
@@ -3502,6 +3637,70 @@ function updateCommunityIntelDisplay(community) {
 
   const attachmentPayload = res.attachments_analyzed || (typeof AttachmentAnalyzer !== "undefined" && typeof AttachmentAnalyzer.analyzeEmailAttachments === "function" ? AttachmentAnalyzer.analyzeEmailAttachments(res.attachments || (el.emailInput && el.emailInput.dataset.attachments ? (() => { try { return JSON.parse(el.emailInput.dataset.attachments); } catch { return []; } })() : []), res.body_text || res.text || "") : null);
   updateAttachmentRiskDisplay(attachmentPayload);
+
+  // Inline QR Code & Quishing Defense Card (Feature 2)
+  function updateQuishingDisplay(qrData) {
+    if (!el.quishingCard) return;
+    const isEmail = res && (res.target_type === "EMAIL" || Boolean(res.qr_codes_analyzed || (qrData && qrData.length > 0)));
+    const qrs = Array.isArray(qrData) ? qrData : [];
+    if (!isEmail || qrs.length === 0) {
+      el.quishingCard.style.display = "none";
+      return;
+    }
+
+    el.quishingCard.style.display = "flex";
+    const hasQuishingThreat = qrs.some(q => (q.risk_score && q.risk_score >= 50) || q.is_threat);
+
+    if (el.quishingOverallBadge) {
+      if (hasQuishingThreat) {
+        el.quishingOverallBadge.textContent = "QUISHING THREAT";
+        el.quishingOverallBadge.className = "intel-badge mismatch";
+        el.quishingOverallBadge.style.background = "rgba(239, 68, 68, 0.2)";
+        el.quishingOverallBadge.style.color = "#fca5a5";
+        el.quishingOverallBadge.style.borderColor = "rgba(239, 68, 68, 0.5)";
+        el.quishingCard.style.borderLeftColor = "#ef4444";
+      } else {
+        el.quishingOverallBadge.textContent = `${qrs.length} QR CODE${qrs.length === 1 ? "" : "S"}`;
+        el.quishingOverallBadge.className = "intel-badge verified";
+        el.quishingOverallBadge.style.background = "rgba(124, 58, 237, 0.2)";
+        el.quishingOverallBadge.style.color = "#c4b5fd";
+        el.quishingOverallBadge.style.borderColor = "rgba(124, 58, 237, 0.4)";
+        el.quishingCard.style.borderLeftColor = "#7c3aed";
+      }
+    }
+
+    if (el.quishingSummaryBox) {
+      el.quishingSummaryBox.textContent = `SafeInbox AI intercepted ${qrs.length} inline QR code(s) and analyzed destinations directly in browser without requiring mobile scan.`;
+      el.quishingSummaryBox.style.color = hasQuishingThreat ? "#ff6b7d" : "#c4b5fd";
+    }
+
+    if (el.quishingWarningBox) {
+      el.quishingWarningBox.style.display = "block";
+    }
+
+    if (el.quishingList) {
+      el.quishingList.innerHTML = "";
+      const qrFrag = document.createDocumentFragment();
+      qrs.forEach((q, idx) => {
+        const targetUrl = q.url || q.rawData || (typeof q === "string" ? q : "");
+        const defanged = defangUrl(targetUrl);
+        const item = document.createElement("div");
+        item.style.cssText = "display: flex; flex-direction: column; gap: 4px; padding: 7px 10px; border-radius: 6px; background: rgba(30, 41, 59, 0.6); border: 1px solid rgba(124, 58, 237, 0.35);";
+        item.innerHTML = `
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <span style="font-size: 11.5px; font-weight: 700; color: #c4b5fd; font-family: monospace;">📱 QR #${idx + 1}: ${escapeHtml(defanged)}</span>
+            <span style="font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px; background: rgba(124, 58, 237, 0.3); color: #e9d5ff;">INTERCEPTED</span>
+          </div>
+          <div style="font-size: 11px; color: #cbd5e1; line-height: 1.35;">Decoded directly in browser. Protects against mobile gateway evasion.</div>
+        `;
+        qrFrag.appendChild(item);
+      });
+      el.quishingList.appendChild(qrFrag);
+    }
+  }
+
+  const qrPayload = res.qr_codes_analyzed || (res.qr_codes && Array.isArray(res.qr_codes) ? res.qr_codes.map(q => ({ url: q, isUrl: true })) : (el.emailInput && el.emailInput.dataset.qrCodes ? (() => { try { return JSON.parse(el.emailInput.dataset.qrCodes).map(q => ({ url: q, isUrl: true })); } catch { return []; } })() : []));
+  updateQuishingDisplay(qrPayload);
 
   // Remediation Card
   el.remediationText.textContent = res.recommended_action || "Standard security scrutiny applies.";

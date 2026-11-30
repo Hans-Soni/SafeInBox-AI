@@ -20,8 +20,8 @@ test("side panel URL input uses the shared parser and scans email links sequenti
   assert.ok(html.indexOf('src/url/urlThreatParser.js') < html.indexOf('src="src/ui/sidepanelController.js"'));
   assert.ok(html.includes('src/email/emailTextAnalyzer.js'));
   assert.equal(manifest.side_panel.default_path, "sidepanel.html");
-  assert.equal((nav.match(/class="tab-btn/g) || []).length, 3);
-  assert.match(nav, /Summary[\s\S]*URL Scanner[\s\S]*Context Scanning/);
+  assert.equal((nav.match(/class="tab-btn/g) || []).length, 4);
+  assert.match(nav, /Summary[\s\S]*URL Scanner[\s\S]*Context Scanning[\s\S]*Attachment Scanning/);
   assert.doesNotMatch(nav, /Evidence|Page Links|Email Inspector/);
   assert.ok(manifest.permissions.includes("offscreen"));
   assert.ok(manifest.permissions.includes("sidePanel"));
@@ -182,4 +182,54 @@ test("Gmail scan routing selects only the last expanded message in an open threa
   vm.runInContext(source, context);
 
   assert.equal(context.getActiveGmailMessage().id, "active");
+});
+
+test("Frontend Layout: Webmail Banners 1, 2, 3 and Sidepanel 4 Tabs (Summary, URL, Context, Attachment)", () => {
+  const contentScriptSource = fs.readFileSync(path.join(__dirname, "../src/content/contentScript.js"), "utf8");
+  const sidepanelHtml = fs.readFileSync(path.join(__dirname, "../sidepanel.html"), "utf8");
+  const sidepanelCss = fs.readFileSync(path.join(__dirname, "../src/ui/sidepanel.css"), "utf8");
+  const sidepanelJs = fs.readFileSync(path.join(__dirname, "../src/ui/sidepanelController.js"), "utf8");
+
+  // Webmail Banners
+  assert.ok(contentScriptSource.includes("renderUrlSecurityBanner"), "Banner 1 URL security renderer must exist");
+  assert.ok(contentScriptSource.includes("renderContentSecurityBanner"), "Banner 2 Content security renderer must exist");
+  assert.ok(contentScriptSource.includes("renderAttachmentSecurityBanner"), "Banner 3 Attachment security renderer must exist");
+  assert.ok(contentScriptSource.includes("aegisai-attachment-banner"), "Banner 3 class aegisai-attachment-banner must exist");
+  assert.ok(contentScriptSource.includes("Feature 6: Attached"), "Banner 3 must include Feature 6 attachments");
+  assert.ok(contentScriptSource.includes("Feature 2: Inline QR Code"), "Banner 3 must include Feature 2 QR defense");
+  assert.ok(contentScriptSource.includes("Feature 4: Manipulation"), "Banner 2 must include Feature 4 manipulation radar");
+  assert.ok(contentScriptSource.includes("Feature 3: Sender Spoofing"), "Banner 2 must include Feature 3 sender spoofing");
+  assert.ok(contentScriptSource.includes("Feature 5 Redirect Unroller"), "Banner 1 must include Feature 5 redirect unroller");
+
+  // Side Panel Tabs
+  assert.ok(sidepanelHtml.includes('id="tabSummaryBtn"'), "Sidepanel must include Summary tab button");
+  assert.ok(sidepanelHtml.includes('id="tabUrlBtn"'), "Sidepanel must include URL tab button");
+  assert.ok(sidepanelHtml.includes('id="tabEmailBtn"'), "Sidepanel must include Context tab button");
+  assert.ok(sidepanelHtml.includes('id="tabAttachmentsBtn"'), "Sidepanel must include Attachment tab button");
+  assert.ok(sidepanelHtml.includes('id="tab-attachments"'), "Sidepanel must include #tab-attachments section");
+
+  // Side Panel 4-Metric Grid
+  assert.ok(sidepanelHtml.includes('id="summaryTextScore"'), "Summary must include #summaryTextScore");
+  assert.ok(sidepanelHtml.includes('id="summaryUrlScore"'), "Summary must include #summaryUrlScore");
+  assert.ok(sidepanelHtml.includes('id="summaryAttachmentScore"'), "Summary must include #summaryAttachmentScore");
+  assert.ok(sidepanelHtml.includes('id="summaryCombinedScore"'), "Summary must include #summaryCombinedScore");
+
+  // Feature Cards in Side Panel
+  assert.ok(sidepanelHtml.includes('id="attachmentRiskCard"'), "Sidepanel must include #attachmentRiskCard (Feature 6)");
+  assert.ok(sidepanelHtml.includes('id="quishingCard"'), "Sidepanel must include #quishingCard (Feature 2)");
+  assert.ok(sidepanelHtml.includes('id="authSpoofingCard"'), "Sidepanel must include #authSpoofingCard (Feature 3)");
+  assert.ok(sidepanelHtml.includes('id="manipulationRadarCard"'), "Sidepanel must include #manipulationRadarCard (Feature 4)");
+  assert.ok(sidepanelHtml.includes('id="linksCard"'), "Sidepanel must include #linksCard (Feature 5)");
+  assert.ok(sidepanelHtml.includes('id="scanAttachmentBtn"'), "Sidepanel must include #scanAttachmentBtn");
+
+  // CSS Grid Template Columns
+  assert.match(sidepanelCss, /\.nav-tabs\s*\{[\s\S]*?grid-template-columns:\s*repeat\(4,\s*1fr\)/);
+  assert.match(sidepanelCss, /\.summary-metrics\s*\{[\s\S]*?grid-template-columns:\s*repeat\(4,/);
+
+  // Controller tab wiring
+  assert.ok(sidepanelJs.includes("attachmentsTab.appendChild(el.attachmentRiskCard)"), "Controller must place attachmentRiskCard in attachmentsTab");
+  assert.ok(sidepanelJs.includes("attachmentsTab.appendChild(el.quishingCard)"), "Controller must place quishingCard in attachmentsTab");
+  assert.ok(sidepanelJs.includes("contextTab.appendChild(el.authSpoofingCard)"), "Controller must place authSpoofingCard in contextTab");
+  assert.ok(sidepanelJs.includes("contextTab.appendChild(el.manipulationRadarCard)"), "Controller must place manipulationRadarCard in contextTab");
+  assert.ok(sidepanelJs.includes("urlTab.appendChild(el.linksCard)"), "Controller must place linksCard in urlTab");
 });

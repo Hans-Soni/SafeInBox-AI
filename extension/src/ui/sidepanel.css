@@ -242,8 +242,8 @@ body::-webkit-scrollbar-thumb:hover {
    ========================================================================== */
 .nav-tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
   background: rgba(36, 47, 64, 0.8);
   padding: 4px;
   border-radius: 10px;
@@ -256,15 +256,16 @@ body::-webkit-scrollbar-thumb:hover {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  padding: 7px 4px;
+  padding: 6px 2px;
   border-radius: 8px;
   background: transparent;
   border: none;
   color: var(--text-muted);
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 600;
   cursor: pointer;
   transition: var(--transition-fast);
+  white-space: nowrap;
 }
 
 .tab-icon {
@@ -304,20 +305,21 @@ body::-webkit-scrollbar-thumb:hover {
 
 .summary-metrics {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 7px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
   margin-bottom: 10px;
 }
 
 .summary-metric {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
-  padding: 9px;
+  padding: 8px 5px;
   border: 1px solid var(--border-subtle);
   border-radius: 9px;
   background: var(--bg-card);
+  text-align: center;
 }
 
 .summary-metric span {

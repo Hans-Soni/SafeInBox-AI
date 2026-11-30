@@ -7,7 +7,11 @@
 - The backend provides optional centralized threat intelligence, global IOC caching, and feedback aggregation targeting **Google Cloud Run** with **PostgreSQL** persistence (supporting pgvector for future threat embeddings) and zero-config SQLite local testing.
 - Protocol & Transport Lockdown: Traffic between users/extension and the backend is strictly locked to **HTTPS over TCP**. Non-HTTPS access is rejected or redirected with HSTS (`Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`). Insecure cleartext HTTP to remote backends is blocked client-side. The container exposes only TCP on port 8080 (`EXPOSE 8080/tcp`); non-TCP protocols (UDP, ICMP) and non-designated ports are dropped at the network edge.
 - Scoped Webmail Isolation: Webmail platforms (`mail.google.com`, `outlook.live.com`, `outlook.office.com`, `mail.yahoo.com`) are excluded from generic page-link DOM scanning (`urlLinkScanner.js`). Scanning is strictly scoped to the active email message body via `contentScript.js`. The email platform's UI chrome (navigation folders, sidebar, top header, toolbar, avatar) is never scanned, outlined, or badged.
-- The extension uses a native Chrome Side Panel (`extension/sidepanel.html`) with Summary, URL Scanner, and Context Scanning views. It accepts a URL or email text and listens for detected open emails on supported webmail pages.
+- The extension uses a native Chrome Side Panel (`extension/sidepanel.html`) with Summary, URL Scanner, Context Scanning, and Attachment Scanning views. It accepts a URL, email text, or attachment filenames and listens for detected open emails on supported webmail pages.
+- The webmail in-page inspection features 3 synchronized security banners rendered directly inside supported webmail platforms (Gmail, Outlook, Yahoo):
+  - Banner 1 (URL Security): Audited hyperlinks with Feature 5 Shortlink & Redirect Chain Unroller badges, hop counts, and landing destinations.
+  - Banner 2 (Email Text Security): Content Analysis with Feature 3 Sender Spoofing (DMARC, SPF, DKIM) and Feature 4 Manipulation Radar (Urgency, Coercion, Authority, Scarcity).
+  - Banner 3 (Attachments & Media Scanning): High-visibility threat inspector underneath email text, rendering Feature 6 Attachment Security (double-extension traps, RTLO Unicode cloaking, executables, scripts, disk images, macros, password archives) and Feature 2 Quishing Defense (inline QR codes, decoded targets, and mobile scan warnings).
 - Email link targets, raw URLs, `www` links, and bare domains are normalized/deduplicated and scanned sequentially through the shared URL analyzer; sender/subject/body text is assessed separately. The combined email score is the arithmetic mean of text risk and the average URL risk; the highest individual URL risk is also shown.
 - Chrome requires a user gesture to open a native Side Panel, so it cannot auto-open on email navigation. Once opened, the panel refreshes on email changes and active-tab switches. After reloading the extension, refresh the webmail tab to reconnect its content script. Page-level webmail inspection banners continue working with the panel closed.
 - Both URL and Email Text ML models are now fully trained, verified, calibrated, and bundled:
@@ -36,6 +40,28 @@
 - Suspicious Attachment File Extension & Double-Extension Trap (Feature 6): Comprehensive attachment security inspection engine (`backend/app/services/attachment_analyzer.py` and client-side `extension/src/utils/attachmentAnalyzer.js`). Audits attached and referenced files for double-extension traps (`.pdf.exe`, `.docx.vbs`, `.xlsx.scr`), Right-to-Left Override (RTLO) Unicode disguises (`\u202E`), zero-width space cloaking, whitespace padding, direct executable and script payloads (`.exe`, `.scr`, `.bat`, `.ps1`, `.msi`), Windows shortcut traps (`.lnk`, `.inf`), container/disk images (`.iso`, `.img`, `.vhd`), macro-enabled Office formats (`.docm`, `.xlsm`), and password-protected evasive archives. Fully integrated into webmail DOM extraction (Gmail, Outlook, Yahoo), Banner 2 in-page security alerts, and the Side Panel Attachment Threat Inspector card with 100% offline standalone parity.
 
 ## Change log
+
+### 2026-11-30 — Frontend Multi-Feature Synchronization: 3-Banner Webmail & 4-Tab Side Panel Layout
+
+- **Webmail In-Page 3-Banner Structure (`extension/src/content/contentScript.js`)**:
+  - Reorganized webmail in-page inspection into 3 specialized, modular security banners rendered cleanly inside Gmail, Outlook, and Yahoo:
+    - **Banner 1 (URL Security)**: Dedicated hyperlink scanner featuring **Feature 5 (Shortlink & Redirect Chain Unroller)**. Displays unrolled redirect chains (`🔗 UNROLLED (${hops} hops)`), landing destination targets, defanged URLs, and SSRF warning indicators. Removed all non-URL elements (QR codes and attachment threats) to guarantee single-responsibility focus.
+    - **Banner 2 (Email Text Security)**: Dedicated content threat analyzer featuring **Feature 3 (Authentication & Sender Spoofing)** with DMARC, SPF, DKIM indicators, reply-to divergence alerts, and cousin domain detection, alongside **Feature 4 (Manipulation Radar)** detecting urgency, financial coercion, authority intimidation, and credential harvesting lures with matched trigger keywords. Removed QR codes and attachment boxes.
+    - **Banner 3 (Attachments & Media Scanning)**: Added dedicated threat banner (`.aegisai-attachment-banner`) rendered directly underneath email text. Integrates **Feature 6 (Attachment Threat Inspector)** auditing suspicious file extensions, double-extension traps (`.pdf.exe`), RTLO Unicode disguises (`\u202E`), zero-width characters, executables, scripts, disk images, macros, and password archives, alongside **Feature 2 (Quishing & Inline QR Code Defense)** highlighting decoded QR target destinations, defanged payloads, and mobile scanning caution badges.
+  - Updated `notifySidePanelOfEmail` to include extracted QR code payloads alongside email text, links, and attachments.
+- **Side Panel 4-Tab Architecture (`extension/sidepanel.html`, `extension/src/ui/sidepanel.css`, `extension/src/ui/sidepanelController.js`)**:
+  - Expanded top navigation to 4 balanced tabs: **Summary**, **URL Scanner**, **Context Scanning**, and **Attachment Scanning**.
+  - Updated top metrics grid to 4 synchronized modality scores: Text Risk (`#summaryTextScore`), URL Avg (`#summaryUrlScore`), Attachment Threat (`#summaryAttachmentScore`), and Combined Avg (`#summaryCombinedScore`).
+  - Re-anchored feature cards into their respective tabs upon initialization:
+    - **Summary Tab**: Overall Threat Verdict, Brand Intelligence, Zero-PII Community Consensus (Tier 1 & Tier 2 LSH), and Remediation Guidance.
+    - **URL Scanner Tab**: Hyperlink scanner and **Feature 5 (Shortlink & Redirect Chain Unroller)** with redirect chain inspection.
+    - **Context Scanning Tab**: **Feature 3 (Authentication & Spoofing Alert)** and **Feature 4 (Manipulation Radar)**.
+    - **Attachment Scanning Tab**: Manual test bench (`#attachmentInput`, `#scanAttachmentBtn`, preset danger samples), **Feature 6 (Attachment Threat Inspector)** card, and **Feature 2 (Quishing Defense)** card.
+  - Synchronized `calculateEmailRiskAverage` to optionally incorporate attachment threat severity while preserving exact backward-compatible signature.
+- **Validation Performed**:
+  - Client-side unit and integration tests (`npm test`): **122 passed, 0 failed** across 18 test suites in 27.07s.
+  - Backend pytest suite (`pytest backend/tests -v`): **95 passed, 0 failed** across 17 test suites in 23.32s.
+  - Live Neon Lakebase PostgreSQL database harness (`sync_and_track_neon.py`): **100% SUCCESS** across all 9 data streams on PostgreSQL 18.7.
 
 ### 2026-11-30 — Feature 6: Suspicious Attachment File Extension & Double-Extension Trap
 
