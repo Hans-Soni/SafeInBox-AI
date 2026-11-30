@@ -7,6 +7,52 @@ let lastScanResult = null;
 let inferenceWorker = null;
 let inferencePort = null;
 let lastAutoEmailScanKey = "";
+let currentScanSequenceId = 0;
+
+// =============================================================================
+// Non-Blocking Accessible Toast Notification System
+// =============================================================================
+function showToast(message, type = "info", durationMs = 4000) {
+  const container = document.getElementById("toastContainer");
+  if (!container) {
+    console.warn(`[SafeInbox AI Toast ${type}] ${message}`);
+    return;
+  }
+  const toast = document.createElement("div");
+  toast.className = `toast-item toast-${type}`;
+  toast.setAttribute("role", type === "error" ? "alert" : "status");
+
+  const icon = type === "success" ? "✓" : type === "warning" ? "⚠️" : type === "error" ? "❌" : "ℹ️";
+  toast.innerHTML = `
+    <div class="toast-content">
+      <span class="toast-icon">${icon}</span>
+      <span class="toast-msg">${escapeHtml(message)}</span>
+    </div>
+    <button class="toast-close-btn" type="button" aria-label="Dismiss">&times;</button>
+  `;
+
+  const closeBtn = toast.querySelector(".toast-close-btn");
+  let autoTimer = null;
+
+  function dismiss() {
+    if (autoTimer) clearTimeout(autoTimer);
+    toast.style.opacity = "0";
+    toast.style.transform = "translateY(-6px)";
+    setTimeout(() => {
+      try { toast.remove(); } catch { }
+    }, 200);
+  }
+
+  if (closeBtn) closeBtn.onclick = dismiss;
+  if (durationMs > 0) autoTimer = setTimeout(dismiss, durationMs);
+
+  container.appendChild(toast);
+}
+
+function sanitizeInput(str, maxLength = 25000) {
+  if (typeof str !== "string") return "";
+  return str.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "").trim().slice(0, maxLength);
+}
 
 // DOM element cache — populated once on DOMContentLoaded
 const el = {};
@@ -605,7 +651,7 @@ function initTabs() {
 
   const featuresSummaryList = document.getElementById("featuresSummaryList");
   if (featuresSummaryList) {
-    featuresSummaryList.addEventListener("click", (e) => {
+    function handleSummaryActivation(e) {
       const jumpBtn = e.target.closest("[data-switch-tab]");
       if (jumpBtn) {
         e.preventDefault();
@@ -617,6 +663,13 @@ function initTabs() {
       if (row) {
         e.preventDefault();
         switchTab(row.getAttribute("data-target-tab"));
+      }
+    }
+
+    featuresSummaryList.addEventListener("click", handleSummaryActivation);
+    featuresSummaryList.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        handleSummaryActivation(e);
       }
     });
   }
@@ -821,7 +874,7 @@ Sarah`;
         // Check for browser-restricted system pages (chrome://, edge://, about:)
         if (tabUrl.startsWith("chrome://") || tabUrl.startsWith("edge://") || tabUrl.startsWith("about:") || tabUrl.startsWith("chrome-extension://")) {
           showLoading(false);
-          alert("Browser security restricts extensions from reading internal pages (" + tabUrl.split("/")[0] + "//). Please navigate to any standard website (like GitHub, a news site, or webmail) and click scan again.");
+          showToast("Browser security restricts reading internal browser pages (" + tabUrl.split("/")[0] + "//). Please navigate to a standard website or webmail.", "warning", 6000);
           return;
         }
 
@@ -844,12 +897,12 @@ Sarah`;
                   showLoading(true);
                   await scanBatchLinks(uniqueLinks);
                 } else {
-                  alert("No HTTP(S) links detected on the active webpage: " + tabUrl);
+                  showToast("No HTTP(S) links detected on the active webpage: " + tabUrl, "info");
                 }
               });
             } else {
               showLoading(false);
-              alert("Unable to inspect links on this tab. Please refresh the web page once and click scan again.");
+              showToast("Unable to inspect links on this tab. Please refresh the web page once and click scan again.", "warning");
             }
             return;
           }
@@ -859,13 +912,13 @@ Sarah`;
             await scanBatchLinks(uniqueLinks);
           } else {
             showLoading(false);
-            alert("No external links found on the active page.");
+            showToast("No external links found on the active page.", "info");
           }
         });
       });
     } else {
       showLoading(false);
-      alert("This action requires the SafeInbox browser extension.");
+      showToast("This action requires the SafeInbox browser extension.", "warning");
     }
   });
 }
@@ -879,12 +932,18 @@ function initActions() {
       requireAuth("the URL Scanner");
       return;
     }
-    const rawUrl = el.urlInput.value.trim();
-    if (!rawUrl) { alert("Please enter or paste a valid URL to analyze."); return; }
+    const rawUrl = sanitizeInput(el.urlInput.value);
+    if (!rawUrl) { showToast("Please enter or paste a valid URL to analyze.", "warning"); return; }
+    const thisScanId = ++currentScanSequenceId;
     showLoading(true);
-    try { renderResults(await executeUrlScan(rawUrl)); }
-    catch (err) { alert("Scan failed: " + err.message); }
-    finally { showLoading(false); }
+    try {
+      const res = await executeUrlScan(rawUrl);
+      if (thisScanId === currentScanSequenceId) {
+        renderResults(res);
+      }
+    }
+    catch (err) { showToast("Scan failed: " + err.message, "error"); }
+    finally { if (thisScanId === currentScanSequenceId) showLoading(false); }
   });
 
   el.scanEmailBtn.addEventListener("click", async () => {
@@ -892,8 +951,8 @@ function initActions() {
       requireAuth("Context Scanning");
       return;
     }
-    const emailText = el.emailInput.value.trim();
-    if (!emailText) { alert("Please paste the email content or message text to analyze."); return; }
+    const emailText = sanitizeInput(el.emailInput.value, 100000);
+    if (!emailText) { showToast("Please paste the email content or message text to analyze.", "warning"); return; }
     const urls = EmailThreatUtils.extractUrlsFromEmail(emailText);
     try {
       await runEmailScan(emailText, urls, {
@@ -903,7 +962,7 @@ function initActions() {
         bodyText: el.emailInput.dataset.cleanBody || ""
       });
     }
-    catch (err) { alert("Scan failed: " + err.message); }
+    catch (err) { showToast("Scan failed: " + err.message, "error"); }
   });
 
   if (el.scanAttachmentBtn) {
@@ -912,15 +971,17 @@ function initActions() {
         requireAuth("Attachment Scanning");
         return;
       }
-      const rawInput = (el.attachmentInput ? el.attachmentInput.value : "").trim();
+      const rawInput = sanitizeInput(el.attachmentInput ? el.attachmentInput.value : "");
       if (!rawInput) {
-        alert("Please enter or paste an attachment filename or QR target to analyze.");
+        showToast("Please enter or paste an attachment filename or QR target to analyze.", "warning");
         return;
       }
+      const thisScanId = ++currentScanSequenceId;
       showLoading(true);
       try {
         if (/^https?:\/\//i.test(rawInput) || (typeof RedirectUnroller !== "undefined" && RedirectUnroller.isShortlinkDomain(rawInput))) {
           const uRes = await executeUrlScan(rawInput);
+          if (thisScanId !== currentScanSequenceId) return;
           const qrObj = [{ url: rawInput, isUrl: true, rawData: rawInput, risk_score: uRes.risk_score || 0, is_threat: (uRes.risk_score || 0) >= 50 }];
           renderResults({
             target: rawInput,
@@ -946,6 +1007,7 @@ function initActions() {
               attachments: [{ filename: rawInput, defanged_name: rawInput, risk_score: 0, is_threat: false, details: "Client heuristics analyzed filename." }]
             };
           }
+          if (thisScanId !== currentScanSequenceId) return;
           renderResults({
             target: rawInput,
             target_type: "EMAIL",
@@ -962,9 +1024,9 @@ function initActions() {
           if (el.tabAttachmentsBtn) el.tabAttachmentsBtn.click();
         }
       } catch (err) {
-        alert("Attachment scan failed: " + err.message);
+        showToast("Attachment scan failed: " + err.message, "error");
       } finally {
-        showLoading(false);
+        if (thisScanId === currentScanSequenceId) showLoading(false);
       }
     });
   }
@@ -1898,6 +1960,40 @@ async function clearAuthSession() {
   if (el.authSignUpConfirmPassword) el.authSignUpConfirmPassword.value = "";
   if (el.authSignInStatus) el.authSignInStatus.style.display = "none";
   if (el.authSignUpStatus) el.authSignUpStatus.style.display = "none";
+
+  // 4. Confidentiality & Zero-PII sanitization: Purge active scan data, email text, datasets, and card states
+  if (el.emailInput) {
+    el.emailInput.value = "";
+    delete el.emailInput.dataset.cleanBody;
+    delete el.emailInput.dataset.sender;
+    delete el.emailInput.dataset.receiver;
+    delete el.emailInput.dataset.cc;
+    delete el.emailInput.dataset.bcc;
+    delete el.emailInput.dataset.subject;
+    delete el.emailInput.dataset.attachments;
+    delete el.emailInput.dataset.qrCodes;
+  }
+  if (el.urlInput) el.urlInput.value = "";
+  if (el.attachmentInput) el.attachmentInput.value = "";
+  if (el.resultsContainer) el.resultsContainer.style.display = "none";
+  if (el.featuresSummaryCard) el.featuresSummaryCard.style.display = "none";
+  if (el.companyIntelCard) el.companyIntelCard.style.display = "none";
+  if (el.communityIntelCard) el.communityIntelCard.style.display = "none";
+  if (el.manipulationRadarCard) el.manipulationRadarCard.style.display = "none";
+  if (el.authSpoofingCard) el.authSpoofingCard.style.display = "none";
+  if (el.attachmentRiskCard) el.attachmentRiskCard.style.display = "none";
+  if (el.quishingCard) el.quishingCard.style.display = "none";
+  if (el.directFeedbackCard) el.directFeedbackCard.style.display = "none";
+  if (el.linksCard) el.linksCard.style.display = "none";
+  lastScanResult = null;
+  lastAutoEmailScanKey = "";
+  if (el.summaryTextScore) el.summaryTextScore.textContent = "--";
+  if (el.summaryUrlScore) el.summaryUrlScore.textContent = "--";
+  if (el.summaryAttachmentScore) el.summaryAttachmentScore.textContent = "--";
+  if (el.summaryCombinedScore) el.summaryCombinedScore.textContent = "--";
+  if (el.summaryAnalysis) el.summaryAnalysis.textContent = "Open an email in Gmail, Outlook, or Yahoo Mail to see its analysis here.";
+  if (el.activeEmailNotice) el.activeEmailNotice.textContent = "Click the extension icon to open the panel. It updates automatically as you switch emails.";
+
   resetSignInFailures();
   refreshAuthState();
 }
@@ -3830,7 +3926,7 @@ function renderResults(res) {
         const urlAvg = scanRes.email_url_average;
         const attRisk = scanRes.attachments_analyzed && typeof scanRes.attachments_analyzed.risk_score === "number"
           ? scanRes.attachments_analyzed.risk_score : 0;
-        
+
         if (overallScore >= 60) {
           threatCount++;
           el.featEngineBadge.textContent = `THREAT (${overallScore}/100)`;

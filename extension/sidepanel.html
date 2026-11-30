@@ -39,6 +39,9 @@
       </div>
     </header>
 
+    <!-- Non-Blocking Toast Notification Container -->
+    <div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="true"></div>
+
     <!-- Authentication Gate Banner (shown when user is not signed in) -->
     <div class="auth-gate-banner" id="authGateBanner" style="display: none;">
       <div class="auth-gate-card">
@@ -300,9 +303,9 @@
 
         <div class="features-summary-list" id="featuresSummaryList">
           <!-- Feature 1: Core AI Threat Engine -->
-          <div class="feature-summary-row" id="featRowEngine" data-target-tab="tab-context">
+          <div class="feature-summary-row" id="featRowEngine" data-target-tab="tab-context" role="button" tabindex="0" aria-label="Feature 1: Core AI Threat Engine. Click to view detailed analysis.">
             <div class="feat-row-left">
-              <span class="feat-icon feat-icon-engine">🧠</span>
+              <span class="feat-icon feat-icon-engine" aria-hidden="true">🧠</span>
               <div class="feat-info">
                 <div class="feat-title-line">
                   <span class="feat-name">Feature 1: Core AI Threat Engine</span>
@@ -311,16 +314,16 @@
                 <div class="feat-details" id="featEngineDetails">Text Heuristics &amp; ML inference.</div>
               </div>
             </div>
-            <button class="feat-jump-btn" type="button" data-switch-tab="tab-context" title="View Context Analysis">
+            <button class="feat-jump-btn" type="button" data-switch-tab="tab-context" title="View Context Analysis" aria-label="Inspect Feature 1 in Context Scanning">
               <span>Inspect</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
             </button>
           </div>
 
           <!-- Feature 2: Inline QR & Quishing Defense -->
-          <div class="feature-summary-row" id="featRowQuishing" data-target-tab="tab-attachments">
+          <div class="feature-summary-row" id="featRowQuishing" data-target-tab="tab-attachments" role="button" tabindex="0" aria-label="Feature 2: Inline QR &amp; Quishing Defense. Click to view detailed analysis.">
             <div class="feat-row-left">
-              <span class="feat-icon feat-icon-quishing">📱</span>
+              <span class="feat-icon feat-icon-quishing" aria-hidden="true">📱</span>
               <div class="feat-info">
                 <div class="feat-title-line">
                   <span class="feat-name">Feature 2: Inline QR &amp; Quishing</span>
@@ -329,16 +332,16 @@
                 <div class="feat-details" id="featQuishingDetails">Audited for embedded QR targets &amp; mobile bypass evasion.</div>
               </div>
             </div>
-            <button class="feat-jump-btn" type="button" data-switch-tab="tab-attachments" title="View QR Details">
+            <button class="feat-jump-btn" type="button" data-switch-tab="tab-attachments" title="View QR Details" aria-label="Inspect Feature 2 in Attachment Scanning">
               <span>Inspect</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
             </button>
           </div>
 
           <!-- Feature 3: Sender Authentication & Spoofing Radar -->
-          <div class="feature-summary-row" id="featRowAuth" data-target-tab="tab-context">
+          <div class="feature-summary-row" id="featRowAuth" data-target-tab="tab-context" role="button" tabindex="0" aria-label="Feature 3: Sender Authentication &amp; Spoofing Radar. Click to view detailed analysis.">
             <div class="feat-row-left">
-              <span class="feat-icon feat-icon-auth">🛡️</span>
+              <span class="feat-icon feat-icon-auth" aria-hidden="true">🛡️</span>
               <div class="feat-info">
                 <div class="feat-title-line">
                   <span class="feat-name">Feature 3: Sender Spoofing &amp; Auth</span>
@@ -347,16 +350,16 @@
                 <div class="feat-details" id="featAuthDetails">SPF, DKIM, and DMARC alignment status.</div>
               </div>
             </div>
-            <button class="feat-jump-btn" type="button" data-switch-tab="tab-context" title="View Sender Auth">
+            <button class="feat-jump-btn" type="button" data-switch-tab="tab-context" title="View Sender Auth" aria-label="Inspect Feature 3 in Context Scanning">
               <span>Inspect</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
             </button>
           </div>
 
           <!-- Feature 4: Psychological Coercion & Urgency Radar -->
-          <div class="feature-summary-row" id="featRowRadar" data-target-tab="tab-context">
+          <div class="feature-summary-row" id="featRowRadar" data-target-tab="tab-context" role="button" tabindex="0" aria-label="Feature 4: Psychological Coercion &amp; Urgency Radar. Click to view detailed analysis.">
             <div class="feat-row-left">
-              <span class="feat-icon feat-icon-radar">⚡</span>
+              <span class="feat-icon feat-icon-radar" aria-hidden="true">⚡</span>
               <div class="feat-info">
                 <div class="feat-title-line">
                   <span class="feat-name">Feature 4: Coercion &amp; Urgency Radar</span>
@@ -365,16 +368,16 @@
                 <div class="feat-details" id="featRadarDetails">Urgency, authority, financial, and credential harvest cues.</div>
               </div>
             </div>
-            <button class="feat-jump-btn" type="button" data-switch-tab="tab-context" title="View Manipulation Radar">
+            <button class="feat-jump-btn" type="button" data-switch-tab="tab-context" title="View Manipulation Radar" aria-label="Inspect Feature 4 in Context Scanning">
               <span>Inspect</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
             </button>
           </div>
 
           <!-- Feature 5: Shortlink & Redirect Chain Unroller -->
-          <div class="feature-summary-row" id="featRowRedirect" data-target-tab="tab-url">
+          <div class="feature-summary-row" id="featRowRedirect" data-target-tab="tab-url" role="button" tabindex="0" aria-label="Feature 5: Shortlink &amp; Redirect Chain Unroller. Click to view detailed analysis.">
             <div class="feat-row-left">
-              <span class="feat-icon feat-icon-redirect">🔗</span>
+              <span class="feat-icon feat-icon-redirect" aria-hidden="true">🔗</span>
               <div class="feat-info">
                 <div class="feat-title-line">
                   <span class="feat-name">Feature 5: Shortlinks &amp; Redirect Unroller</span>
@@ -383,16 +386,16 @@
                 <div class="feat-details" id="featRedirectDetails">Hop tracking, unrolled landing URLs &amp; SSRF defense.</div>
               </div>
             </div>
-            <button class="feat-jump-btn" type="button" data-switch-tab="tab-url" title="View Links &amp; Redirects">
+            <button class="feat-jump-btn" type="button" data-switch-tab="tab-url" title="View Links &amp; Redirects" aria-label="Inspect Feature 5 in URL Scanner">
               <span>Inspect</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
             </button>
           </div>
 
           <!-- Feature 6: Attachment Threat & Double-Extension Inspector -->
-          <div class="feature-summary-row" id="featRowAttachment" data-target-tab="tab-attachments">
+          <div class="feature-summary-row" id="featRowAttachment" data-target-tab="tab-attachments" role="button" tabindex="0" aria-label="Feature 6: Attachment Threat &amp; Double-Extension Inspector. Click to view detailed analysis.">
             <div class="feat-row-left">
-              <span class="feat-icon feat-icon-att">📎</span>
+              <span class="feat-icon feat-icon-att" aria-hidden="true">📎</span>
               <div class="feat-info">
                 <div class="feat-title-line">
                   <span class="feat-name">Feature 6: Attachment Threat Inspector</span>
@@ -401,7 +404,7 @@
                 <div class="feat-details" id="featAttachmentDetails">Double-extension traps, RTLO cloaking, scripts &amp; macros.</div>
               </div>
             </div>
-            <button class="feat-jump-btn" type="button" data-switch-tab="tab-attachments" title="View Attachment Inspector">
+            <button class="feat-jump-btn" type="button" data-switch-tab="tab-attachments" title="View Attachment Inspector" aria-label="Inspect Feature 6 in Attachment Scanning">
               <span>Inspect</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
             </button>

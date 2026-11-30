@@ -431,3 +431,37 @@ test("Entire System Test: All-Features Security Summary Breakdown in Side Panel"
   assert.ok(sidepanelCss.includes(".feat-badge.unrolled"), "sidepanel.css must style .feat-badge.unrolled");
   assert.ok(sidepanelCss.includes(".feat-badge.quishing-safe"), "sidepanel.css must style .feat-badge.quishing-safe");
 });
+
+// -----------------------------------------------------------------------------
+// TEST 11: Frontend CIA Hardening (Confidentiality, Integrity, Availability) & UI/UX Polish
+// -----------------------------------------------------------------------------
+test("Entire System Test: Frontend CIA Hardening & UI/UX Polish", () => {
+  // 1. Availability: Non-blocking toast notification system replaces raw window.alert()
+  assert.ok(sidepanelHtml.includes('id="toastContainer"'), "sidepanelHtml must include toastContainer");
+  assert.ok(sidepanelJs.includes("function showToast"), "sidepanelController must implement showToast");
+  assert.doesNotMatch(sidepanelJs, /alert\("Please enter/, "sidepanelController must not use blocking alert for missing URL");
+  assert.doesNotMatch(sidepanelJs, /alert\("Please paste/, "sidepanelController must not use blocking alert for missing email");
+
+  // 2. Integrity: Input sanitization and scan sequence race protection
+  assert.ok(sidepanelJs.includes("function sanitizeInput"), "sidepanelController must implement sanitizeInput");
+  assert.ok(sidepanelJs.includes("currentScanSequenceId"), "sidepanelController must track currentScanSequenceId for race condition prevention");
+
+  // 3. Confidentiality: Zero-PII complete memory & DOM sanitization on logout
+  assert.ok(sidepanelJs.includes("delete el.emailInput.dataset.cleanBody"), "clearAuthSession must delete cleanBody dataset");
+  assert.ok(sidepanelJs.includes("delete el.emailInput.dataset.sender"), "clearAuthSession must delete sender dataset");
+  assert.ok(sidepanelJs.includes("lastAutoEmailScanKey = \"\""), "clearAuthSession must reset lastAutoEmailScanKey");
+
+  // 4. Protection & Integrity: Webmail banner URL navigation shields against raw clicks & middle clicks
+  assert.ok(contentScriptJs.includes('addEventListener("auxclick"'), "contentScript must intercept auxclick (middle clicks) on banner links");
+  assert.ok(contentScriptJs.includes('href="#"'), "contentScript banner links must avoid raw href targets");
+
+  // 5. Accessibility & UX: Feature summary rows provide keyboard and ARIA navigation
+  assert.ok(sidepanelHtml.includes('role="button" tabindex="0" aria-label="Feature 1'), "Feature 1 row must provide button role and ARIA label");
+  assert.ok(sidepanelJs.includes('e.key === "Enter" || e.key === " "'), "featuresSummaryList must handle Enter and Space keyboard navigation");
+
+  // 6. Welcome & Guidance: Showcases 6 Signature Defense Engines and Tri-Banner Architecture
+  assert.ok(welcomeHtml.includes("Tri-Banner Inbox Defense"), "welcomeHtml must describe Tri-Banner Inbox Defense");
+  assert.ok(welcomeHtml.includes("6 Signature Defense Engines"), "welcomeHtml must showcase 6 Signature Defense Engines");
+  assert.ok(welcomeHtml.includes("Feature 2: Inline QR &amp; Quishing Defense"), "welcomeHtml must showcase Feature 2");
+  assert.ok(welcomeHtml.includes("Feature 6: Attachment Threat Inspector"), "welcomeHtml must showcase Feature 6");
+});

@@ -41,6 +41,35 @@
 
 ## Change log
 
+### 2026-11-30 — Frontend Comprehensive Audit: CIA Hardening, Non-Blocking Toast System & UI/UX Polish
+
+- **Availability & Non-Blocking Analyst UX (`extension/src/ui/sidepanelController.js`, `extension/sidepanel.html`, `extension/src/ui/sidepanel.css`)**:
+  - Replaced all 11 thread-blocking `window.alert(...)` popup dialogues with a lightweight, accessible, non-blocking Toast notification system (`showToast(message, type, durationMs)`).
+  - Designed `#toastContainer` with `aria-live="polite"` and auto-dismiss timers, styling toast variants (`.toast-info`, `.toast-warning`, `.toast-error`, `.toast-success`) with high-contrast borders, dismiss icons, and slide-in animations in `sidepanel.css`.
+  - Side panel interactions and active tabs no longer freeze during validation errors, session expirations, or background sync notifications.
+- **Confidentiality & Zero-PII Residual Sanitization (`extension/src/ui/sidepanelController.js`)**:
+  - Hardened `clearAuthSession()`: on user sign-out, comprehensively wipes all DOM input values (`emailInput`, `urlInput`, `attachmentInput`), removes dataset attributes (`dataset.cleanBody`, `dataset.sender`, `dataset.receiver`, `dataset.cc`, `dataset.bcc`, `dataset.subject`, `dataset.attachments`, `dataset.qrCodes`), purges cached scan results (`lastScanResult = null`, `lastAutoEmailScanKey = null`), and resets cards to default placeholders.
+  - Guarantees zero residual PII, email snippets, or credential fragments linger in the DOM or memory across shared sessions.
+- **Integrity & Webmail Hyperlink Middle-Click Shielding (`extension/src/content/contentScript.js`)**:
+  - Updated Banner 1 URL link cards to render `href="#" role="button"` with `data-url="..."` instead of raw executable hyperlink destinations, preventing middle-click or context-menu navigation from bypassing client-side confirmation dialogs.
+  - Added `auxclick` event interceptors alongside `click` handlers with `e.preventDefault()`, ensuring that opening links in background tabs or new windows is audited and gated by threat warnings.
+  - Defanged HTML tooltip attributes to prevent unintended script or style execution via crafted hover attributes.
+- **Integrity & Concurrency Race Condition Defense (`extension/src/ui/sidepanelController.js`)**:
+  - Implemented `currentScanSequenceId` monotonic sequence tracking across all asynchronous email and URL scan pipelines. Obsolete or out-of-order scan returns initiated during rapid tab or email switches are automatically discarded.
+  - Added `sanitizeInput(str, maxLength)` to strip dangerous ASCII control characters (`[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]`) and bound input lengths before parsing.
+- **Accessibility & Keyboard Navigation (`extension/sidepanel.html`, `extension/src/ui/sidepanelController.js`, `extension/src/ui/sidepanel.css`)**:
+  - Enhanced all `.feature-summary-row` elements with `role="button"`, `tabindex="0"`, and dynamic `aria-label` descriptions.
+  - Added keyboard event handlers for `Enter` and `Space` keys to facilitate seamless keyboard-only drill-down navigation into dedicated inspection tabs.
+  - Added `:focus-visible` styling with high-contrast cyan focus rings meeting WCAG AA standards.
+- **Educational Alignment & Onboarding Polish (`extension/welcome.html`)**:
+  - Updated Step 02 in Quick Setup to clearly document the **Tri-Banner Inbox Defense** (Banner 1 URL, Banner 2 Text & Spoofing/Radar, Banner 3 Attachments & QR Quishing) and 4-Tab Side Panel structure.
+  - Aligned Core Capabilities section with all 6 Signature Defense Engines (Features 1 through 6).
+- **Test Suite Updates & Validation Performed**:
+  - Added Test 11 in `extension/tests/entireSystemEndToEnd.test.js` validating the Toast system DOM structure, accessibility roles, keyboard listener wiring, zero-PII sanitization logic, and middle-click interception.
+  - Client-side unit and integration tests (`npm test`): **125 passed, 0 failed** across all test suites in 24.00s.
+  - Backend pytest suite (`pytest backend/tests -v`): **95 passed, 0 failed** across 17 test suites in 29.20s.
+  - 100% standalone offline browser extension parity preserved.
+
 ### 2026-11-30 — All-Features Security Summary Breakdown in Side Panel
 
 - **All-Features Security Breakdown Dashboard (`extension/sidepanel.html`)**:

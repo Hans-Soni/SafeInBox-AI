@@ -1165,7 +1165,7 @@ function renderUrlSecurityBanner(bannerEl, urlScanMap, emailData) {
           <div class="aegisai-url-card-top" style="display:flex !important; align-items:flex-start !important; justify-content:space-between !important; gap:10px !important; width:100% !important; box-sizing:border-box !important;">
             <div style="display:flex !important; align-items:center !important; flex:1 1 auto !important; min-width:0 !important; flex-wrap:wrap !important; gap:4px !important;">
               ${redirectBadgeHtml}
-              <a href="${escapeHtml(u)}" class="aegisai-url-text aegisai-banner-url-link" data-url="${escapeHtml(u)}" target="_blank" rel="noopener noreferrer" title="Click to visit destination: ${escapeHtml(u)}" style="font-family:'JetBrains Mono',Consolas,monospace !important; font-size:11.5px !important; color:#FFA586 !important; word-break:break-all !important; overflow-wrap:anywhere !important; white-space:normal !important; min-width:0 !important; flex:1 1 auto !important; text-decoration:underline !important; cursor:pointer !important;">${escapeHtml(defanged)}</a>
+              <a href="#" role="button" class="aegisai-url-text aegisai-banner-url-link" data-url="${escapeHtml(u)}" title="Audited destination: ${escapeHtml(defangUrl(u))}" style="font-family:'JetBrains Mono',Consolas,monospace !important; font-size:11.5px !important; color:#FFA586 !important; word-break:break-all !important; overflow-wrap:anywhere !important; white-space:normal !important; min-width:0 !important; flex:1 1 auto !important; text-decoration:underline !important; cursor:pointer !important;">${escapeHtml(defanged)}</a>
             </div>
             <span class="aegisai-url-score-pill ${uClass}" style="flex-shrink:0 !important; background:#242F40 !important; border:1px solid #384358 !important; color:#FFA586 !important;">${uBadge}</span>
           </div>
@@ -1204,12 +1204,13 @@ function renderUrlSecurityBanner(bannerEl, urlScanMap, emailData) {
     </div>
   `;
 
-  // Wire up URL clicks from banner cards (strictly mail only)
+  // Wire up URL clicks from banner cards (strictly mail only, intercepting left and middle clicks)
   bannerEl.querySelectorAll(".aegisai-banner-url-link").forEach(linkEl => {
-    linkEl.addEventListener("click", (e) => {
+    const handleUrlNavigation = (e) => {
       e.preventDefault();
       e.stopPropagation();
       const targetUrl = linkEl.getAttribute("data-url");
+      if (!targetUrl) return;
       const uRes = urlScanMap.get(targetUrl) || {};
       const isHigh = (uRes.risk_score >= 50) || (uRes.evidence && uRes.evidence.length > 0);
       let proceed = true;
@@ -1233,7 +1234,9 @@ function renderUrlSecurityBanner(bannerEl, urlScanMap, emailData) {
       if (proceed) {
         window.open(targetUrl, "_blank", "noopener,noreferrer");
       }
-    });
+    };
+    linkEl.addEventListener("click", handleUrlNavigation);
+    linkEl.addEventListener("auxclick", handleUrlNavigation);
   });
 
   // Wire up feedback buttons (Banner 1 only)
