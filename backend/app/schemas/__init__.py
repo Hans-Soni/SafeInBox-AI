@@ -21,6 +21,15 @@ from app.schemas.auth import (
     OTPResendRequest,
     OTPVerifyRequest,
 )
+from app.schemas.activity import (
+    EmailOpenCreate,
+    EmailOpenResponse,
+    AttachmentActionCreate,
+    AttachmentActionResponse,
+    ActivityBatchCreate,
+    ActivityBatchResponse,
+    ActivitySummaryResponse,
+)
 
 __all__ = [
     "URLScanRequest",
@@ -43,4 +52,11 @@ __all__ = [
     "OTPRequestResponse",
     "OTPResendRequest",
     "OTPVerifyRequest",
+    "EmailOpenCreate",
+    "EmailOpenResponse",
+    "AttachmentActionCreate",
+    "AttachmentActionResponse",
+    "ActivityBatchCreate",
+    "ActivityBatchResponse",
+    "ActivitySummaryResponse",
 ]

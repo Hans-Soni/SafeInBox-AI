@@ -496,3 +496,15 @@ async def get_current_user(
         )
 
     return user
+
+
+async def get_optional_user(
+    request: Request,
+    auth: Optional[HTTPAuthorizationCredentials] = Depends(http_bearer),
+    db: AsyncSession = Depends(get_db)
+) -> Optional[User]:
+    """Optional authentication dependency: returns User if valid Bearer token provided, else None."""
+    try:
+        return await get_current_user(request=request, auth=auth, db=db)
+    except HTTPException:
+        return None

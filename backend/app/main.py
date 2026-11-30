@@ -9,7 +9,16 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 
 from app.config import settings
 from app.database import init_db
-from app.routers import auth_router, email_router, feedback_router, health_router, url_router, digest_router
+from app.middleware.ddos_protection import DDoSRateLimitMiddleware, MaxPayloadSizeMiddleware
+from app.routers import (
+    auth_router,
+    email_router,
+    feedback_router,
+    health_router,
+    url_router,
+    digest_router,
+    activity_router,
+)
 
 
 class SecurityTransportMiddleware(BaseHTTPMiddleware):
@@ -81,6 +90,8 @@ app = FastAPI(
 
 # Security and HTTPS enforcement middleware
 app.add_middleware(SecurityTransportMiddleware)
+app.add_middleware(DDoSRateLimitMiddleware)
+app.add_middleware(MaxPayloadSizeMiddleware)
 
 # CORS configuration allowing Chrome extensions and web apps
 app.add_middleware(
@@ -98,6 +109,7 @@ app.include_router(url_router)
 app.include_router(email_router)
 app.include_router(feedback_router)
 app.include_router(digest_router)
+app.include_router(activity_router)
 
 
 @app.get("/")

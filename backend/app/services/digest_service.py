@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.models.digest import SecurityDigestLog
 from app.models.threat import ScanAuditLog, UrlClickLog
+from app.models.activity import EmailOpenLog, AttachmentActionLog
 from app.models.user import generate_user_index_id
 from app.schemas.digest import DigestSendRequest, EmailRecordItem, UrlClickItem
 
@@ -355,6 +356,8 @@ async def purge_expired_15day_history(
     purged_audits = 0
     purged_clicks = 0
     purged_digests = 0
+    purged_email_opens = 0
+    purged_attachment_actions = 0
 
     try:
         # 1. Purge ScanAuditLog older than 15 days
@@ -394,20 +397,50 @@ async def purge_expired_15day_history(
         logger.warning("Could not purge expired security_digest_logs: %s", e)
 
     try:
+        # 4. Purge EmailOpenLog older than 15 days
+        if user_email:
+            clean_email = user_email.strip().lower()
+            stmt_opens = delete(EmailOpenLog).where(
+                (EmailOpenLog.opened_at < cutoff) & (EmailOpenLog.user_email == clean_email)
+            )
+        else:
+            stmt_opens = delete(EmailOpenLog).where(EmailOpenLog.opened_at < cutoff)
+        res_opens = await db.execute(stmt_opens)
+        purged_email_opens = res_opens.rowcount if hasattr(res_opens, "rowcount") and res_opens.rowcount is not None else 0
+    except Exception as e:
+        logger.warning("Could not purge expired email_opens: %s", e)
+
+    try:
+        # 5. Purge AttachmentActionLog older than 15 days
+        if user_email:
+            clean_email = user_email.strip().lower()
+            stmt_atts = delete(AttachmentActionLog).where(
+                (AttachmentActionLog.clicked_at < cutoff) & (AttachmentActionLog.user_email == clean_email)
+            )
+        else:
+            stmt_atts = delete(AttachmentActionLog).where(AttachmentActionLog.clicked_at < cutoff)
+        res_atts = await db.execute(stmt_atts)
+        purged_attachment_actions = res_atts.rowcount if hasattr(res_atts, "rowcount") and res_atts.rowcount is not None else 0
+    except Exception as e:
+        logger.warning("Could not purge expired attachment_actions: %s", e)
+
+    try:
         await db.commit()
     except Exception as commit_err:
         logger.warning("Error committing database purge transaction: %s", commit_err)
 
-    total_purged = max(purged_audits, 0) + max(purged_clicks, 0) + max(purged_digests, 0)
+    total_purged = max(purged_audits, 0) + max(purged_clicks, 0) + max(purged_digests, 0) + max(purged_email_opens, 0) + max(purged_attachment_actions, 0)
     logger.info(
-        "Purged 15-day expired database records: %d audits, %d clicks, %d digests (cutoff=%s)",
-        purged_audits, purged_clicks, purged_digests, cutoff.isoformat()
+        "Purged 15-day expired database records: %d audits, %d clicks, %d digests, %d email_opens, %d attachment_actions (cutoff=%s)",
+        purged_audits, purged_clicks, purged_digests, purged_email_opens, purged_attachment_actions, cutoff.isoformat()
     )
 
     return {
         "purged_audits": max(purged_audits, 0),
         "purged_clicks": max(purged_clicks, 0),
         "purged_digests": max(purged_digests, 0),
+        "purged_email_opens": max(purged_email_opens, 0),
+        "purged_attachment_actions": max(purged_attachment_actions, 0),
         "total_purged": total_purged,
         "retention_days": days,
         "cutoff_iso": cutoff.isoformat()

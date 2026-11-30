@@ -500,17 +500,29 @@ async function runEmailScan(text, suppliedUrls, metadata = {}) {
       el.linksTitle.textContent = "Current Email URLs";
       const averages = calculateEmailRiskAverage(textResult.risk_score, [], attRisk);
       const riskScore = averages.combined;
+      const finalRiskLevel = riskScore >= 80 ? "CRITICAL" : riskScore >= 60 ? "HIGH" : riskScore >= 35 ? "MEDIUM" : riskScore >= 15 ? "LOW" : "SAFE";
       renderResults({
         ...textResult,
         target_type: "EMAIL",
         risk_score: riskScore,
-        risk_level: riskScore >= 80 ? "CRITICAL" : riskScore >= 60 ? "HIGH" : riskScore >= 35 ? "MEDIUM" : riskScore >= 15 ? "LOW" : "SAFE",
+        risk_level: finalRiskLevel,
         email_text_score: textResult.risk_score,
         email_text_summary: textResult.summary,
         email_text_evidence: textResult.evidence || [],
         email_url_average: null,
         email_url_highest: null
       });
+      if (typeof SafeInboxActivityTracker !== "undefined") {
+        SafeInboxActivityTracker.trackEmailOpen({
+          sender: metadata.sender || "",
+          subject: metadata.subject || "",
+          riskScore: riskScore,
+          riskLevel: finalRiskLevel,
+          threatVectors: textResult.threat_vectors || [],
+          urlCount: 0,
+          attachmentCount: (metadata.attachments || []).length
+        }).catch(() => {});
+      }
       if (metadata.tabId !== undefined) el.tabSummaryBtn.click();
       return;
     }
@@ -545,6 +557,17 @@ async function runEmailScan(text, suppliedUrls, metadata = {}) {
       latency_ms: Number(textResult.latency_ms || 0) + Number(urlResult.latency_ms || 0)
     };
     renderResults(combined);
+    if (typeof SafeInboxActivityTracker !== "undefined") {
+      SafeInboxActivityTracker.trackEmailOpen({
+        sender: metadata.sender || "",
+        subject: metadata.subject || "",
+        riskScore: riskScore,
+        riskLevel: combined.risk_level,
+        threatVectors: combined.threat_vectors || textResult.threat_vectors || [],
+        urlCount: urls.length,
+        attachmentCount: (metadata.attachments || []).length
+      }).catch(() => {});
+    }
     if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.sendMessage) {
       chrome.runtime.sendMessage({
         type: "RECORD_EMAIL_AUDIT",
@@ -940,6 +963,16 @@ function initActions() {
       const res = await executeUrlScan(rawUrl);
       if (thisScanId === currentScanSequenceId) {
         renderResults(res);
+        if (typeof SafeInboxActivityTracker !== "undefined") {
+          let host = "";
+          try { host = new URL(rawUrl.startsWith("http") ? rawUrl : "http://" + rawUrl).hostname; } catch { }
+          SafeInboxActivityTracker.trackUrlClick({
+            url: rawUrl,
+            domain: host,
+            riskScore: res ? (res.risk_score || 0) : 0,
+            context: "sidepanel_url_scanner"
+          }).catch(() => { });
+        }
       }
     }
     catch (err) { showToast("Scan failed: " + err.message, "error"); }
@@ -1021,6 +1054,15 @@ function initActions() {
               : "Standard caution applies.",
             attachments_analyzed: attSummary
           });
+          if (typeof SafeInboxActivityTracker !== "undefined") {
+            SafeInboxActivityTracker.trackAttachmentAction({
+              filename: rawInput,
+              fileExtension: rawInput.includes(".") ? rawInput.split(".").pop().toLowerCase() : "",
+              actionType: "inspect",
+              riskScore: attSummary.risk_score || 0,
+              threatVectors: attSummary.has_dangerous_attachment ? ["executable_or_trap"] : []
+            }).catch(() => { });
+          }
           if (el.tabAttachmentsBtn) el.tabAttachmentsBtn.click();
         }
       } catch (err) {
@@ -3869,7 +3911,8 @@ function renderResults(res) {
       (attachmentData.attachments || []).forEach(att => {
         const isBad = att.risk_score >= 50;
         const item = document.createElement("div");
-        item.style.cssText = `display: flex; flex-direction: column; gap: 4px; padding: 7px 10px; border-radius: 6px; background: ${isBad ? "rgba(239, 68, 68, 0.12)" : "rgba(30, 41, 59, 0.6)"}; border: 1px solid ${isBad ? "rgba(239, 68, 68, 0.35)" : "#334155"};`;
+        item.style.cssText = `display: flex; flex-direction: column; gap: 4px; padding: 7px 10px; border-radius: 6px; background: ${isBad ? "rgba(239, 68, 68, 0.12)" : "rgba(30, 41, 59, 0.6)"}; border: 1px solid ${isBad ? "rgba(239, 68, 68, 0.35)" : "#334155"}; cursor: pointer; transition: background 0.15s ease;`;
+        item.title = "Click to inspect or log this attachment";
         item.innerHTML = `
           <div style="display: flex; justify-content: space-between; align-items: center;">
             <span style="font-size: 11.5px; font-weight: 700; color: ${isBad ? "#fca5a5" : "#f8fafc"}; font-family: monospace;">📎 ${escapeHtml(att.defanged_name || att.filename)}</span>
@@ -3877,6 +3920,18 @@ function renderResults(res) {
           </div>
           <div style="font-size: 11px; color: #cbd5e1; line-height: 1.35;">${escapeHtml(att.details)}</div>
         `;
+        item.addEventListener("click", () => {
+          if (typeof SafeInboxActivityTracker !== "undefined") {
+            const fname = att.filename || att.defanged_name || "";
+            SafeInboxActivityTracker.trackAttachmentAction({
+              filename: fname,
+              fileExtension: fname.includes(".") ? fname.split(".").pop().toLowerCase() : "",
+              actionType: "inspect",
+              riskScore: att.risk_score || 0,
+              threatVectors: att.is_threat ? [att.threat_type || "suspicious_attachment"] : []
+            }).catch(() => { });
+          }
+        });
         attFrag.appendChild(item);
       });
       el.attachmentsList.appendChild(attFrag);

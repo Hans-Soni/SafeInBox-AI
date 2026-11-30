@@ -62,6 +62,8 @@
         "src/utils/attachmentAnalyzer.js",
         "src/email/emailTextAnalyzer.js",
         "src/utils/quishingDetector.js",
+        "src/utils/cryptoUtils.js",
+        "src/utils/activityTracker.js",
         "src/content/contentScript.js"
       ],
       "css": ["src/content/webmailScanner.css"],

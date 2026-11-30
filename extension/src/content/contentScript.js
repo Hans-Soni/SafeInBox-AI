@@ -131,6 +131,11 @@ function recordWebmailUrlClick(entry) {
                 // Offline safe
               }
             }
+            // Also track via unified activity tracking engine
+            if (typeof SafeInboxActivityTracker !== "undefined" && typeof SafeInboxActivityTracker.trackUrlClick === "function") {
+              SafeInboxActivityTracker.trackUrlClick(clickRecord);
+            }
+
             resolve(true);
           }
         });
@@ -242,6 +247,11 @@ function record15DayEmailAudit(emailData, emailVerdict, avgUrlRisk, compositeRis
                 });
               } catch (e) {}
             }
+            // Also track via unified activity tracking engine
+            if (typeof SafeInboxActivityTracker !== "undefined" && typeof SafeInboxActivityTracker.trackUrlClick === "function") {
+              SafeInboxActivityTracker.trackUrlClick(clickRecord);
+            }
+
             resolve(true);
           }
         });
@@ -843,6 +853,14 @@ async function processSingleEmailContainer(containerEl, clientType) {
     const compLevel = compositeRisk >= 75 ? "CRITICAL" : compositeRisk >= 50 ? "HIGH" : compositeRisk >= 25 ? "MEDIUM" : "SAFE";
 
     record15DayEmailAudit(emailData, emailVerdict, avgUrlRisk, compositeRisk, compLevel);
+
+    // Track email opened event in unified activity tracking pipeline
+    if (typeof SafeInboxActivityTracker !== "undefined" && typeof SafeInboxActivityTracker.trackEmailOpen === "function") {
+      SafeInboxActivityTracker.trackEmailOpen(emailData, {
+        risk_score: compositeRisk,
+        risk_level: compLevel
+      });
+    }
   } catch (auditErr) {
     console.warn("SafeInbox AI failed to record 15-day audit log:", auditErr);
   }
@@ -1634,6 +1652,24 @@ function renderAttachmentSecurityBanner(bannerEl, attachmentSummary, qrResults, 
       </div>
     </div>
   `;
+
+  // Attach click / interaction listener to audited attachment chips
+  bannerEl.querySelectorAll(".aegisai-attachment-item").forEach((itemEl, idx) => {
+    itemEl.style.cursor = "pointer";
+    itemEl.title = "Click to log attachment interaction audit";
+    itemEl.addEventListener("click", () => {
+      const att = attachments[idx];
+      if (att && typeof SafeInboxActivityTracker !== "undefined" && typeof SafeInboxActivityTracker.trackAttachmentAction === "function") {
+        SafeInboxActivityTracker.trackAttachmentAction({
+          filename: att.filename || att.defanged_name || "attachment",
+          extension: att.extension || (att.filename ? "." + att.filename.split(".").pop() : ""),
+          risk_score: att.risk_score || 0,
+          risk_level: att.risk_score >= 50 ? "HIGH" : "SAFE",
+          threat_vectors: att.threat_type ? [att.threat_type] : []
+        }, "clicked");
+      }
+    });
+  });
 }
 
 /**
