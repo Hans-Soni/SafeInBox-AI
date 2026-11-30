@@ -1434,6 +1434,15 @@ let signInFailures = 0;
 let signInLockoutUntil = 0;
 let pendingSidePanelSignUp = null;
 let pendingSidePanelOtp = null;
+let spOtpCountdownInterval = null;
+let spOtpCooldownInterval = null;
+
+function stopSidePanelOtpTimers() {
+  if (spOtpCountdownInterval) clearInterval(spOtpCountdownInterval);
+  if (spOtpCooldownInterval) clearInterval(spOtpCooldownInterval);
+  spOtpCountdownInterval = null;
+  spOtpCooldownInterval = null;
+}
 
 function validateClientEmail(email) {
   const clean = String(email || "").trim().toLowerCase();
@@ -1639,9 +1648,16 @@ function saveRegisteredUserLocal(email, fullName, passwordHash, salt) {
   });
 }
 
+let storedCloudBackendUrl = "";
+if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
+  chrome.storage.local.get(["cloudBackendUrl"], (res) => {
+    if (res && res.cloudBackendUrl) storedCloudBackendUrl = res.cloudBackendUrl;
+  });
+}
+
 function getBackendBaseUrl() {
   const fromInput = el.cloudBackendUrlInput && el.cloudBackendUrlInput.value ? el.cloudBackendUrlInput.value.trim() : "";
-  const target = fromInput || "https://safeinbox-ai.onrender.com";
+  const target = fromInput || storedCloudBackendUrl || "https://safeinbox-ai.onrender.com";
   const clean = target.replace(/\/+$/, "");
   const isLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(clean);
   if (!clean.startsWith("https://") && !isLocalhost) {
@@ -1650,9 +1666,22 @@ function getBackendBaseUrl() {
   return clean;
 }
 
+async function refreshCurrentActiveEmail() {
+  if (typeof chrome === "undefined" || !chrome.tabs || !chrome.tabs.query) return;
+  try {
+    const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (activeTab && activeTab.id) {
+      await refreshEmailForTab(activeTab.id);
+    }
+  } catch {}
+}
+
 function showAuthModal(initialTab) {
   if (!el.authModalBackdrop) return;
   el.authModalBackdrop.style.display = "flex";
+  if (el.authOtpVerificationView) el.authOtpVerificationView.style.display = "none";
+  stopSidePanelOtpTimers();
+  pendingSidePanelOtp = null;
   if (initialTab === "signup") {
     switchAuthTab("signup");
   } else {
@@ -1663,6 +1692,9 @@ function showAuthModal(initialTab) {
 function closeAuthModal() {
   if (!el.authModalBackdrop) return;
   el.authModalBackdrop.style.display = "none";
+  if (el.authOtpVerificationView) el.authOtpVerificationView.style.display = "none";
+  stopSidePanelOtpTimers();
+  pendingSidePanelOtp = null;
   if (el.authSignInStatus) {
     el.authSignInStatus.style.display = "none";
     el.authSignInStatus.textContent = "";
@@ -1671,9 +1703,16 @@ function closeAuthModal() {
     el.authSignUpStatus.style.display = "none";
     el.authSignUpStatus.textContent = "";
   }
+  if (el.authOtpStatus) {
+    el.authOtpStatus.style.display = "none";
+    el.authOtpStatus.textContent = "";
+  }
 }
 
 function switchAuthTab(tab) {
+  if (el.authOtpVerificationView) el.authOtpVerificationView.style.display = "none";
+  stopSidePanelOtpTimers();
+  pendingSidePanelOtp = null;
   if (tab === "signup") {
     if (el.authTabSignUpBtn) el.authTabSignUpBtn.classList.add("active");
     if (el.authTabSignInBtn) el.authTabSignInBtn.classList.remove("active");
@@ -1694,7 +1733,7 @@ function setAuthStatus(targetEl, msg, type) {
   targetEl.style.display = "block";
 }
 
-async function saveAuthSession(token, user, refreshToken = null) {
+async function saveAuthSession(token, user, refreshToken = null, preserveSavedAt = false) {
   const existing = await new Promise(r => {
     if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
       chrome.storage.local.get(["safeinbox_auth"], r);
@@ -1709,7 +1748,7 @@ async function saveAuthSession(token, user, refreshToken = null) {
     refresh_token: refreshToken || prevRefresh || null,
     user,
     token_saved_at: Date.now(),
-    saved_at: (existing && existing.safeinbox_auth && existing.safeinbox_auth.saved_at) || Date.now(),
+    saved_at: (preserveSavedAt && existing && existing.safeinbox_auth && existing.safeinbox_auth.saved_at) || Date.now(),
     expires_at: Date.now() + 15 * 24 * 60 * 60 * 1000 // 15-day session lifetime (re-login required)
   };
   if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
@@ -1746,7 +1785,7 @@ async function refreshAccessToken() {
     });
     if (resp.ok) {
       const data = await resp.json();
-      await saveAuthSession(data.access_token, auth.user, data.refresh_token);
+      await saveAuthSession(data.access_token, auth.user, data.refresh_token, true);
       return data.access_token;
     } else if (resp.status === 401) {
       await clearAuthSession();
@@ -2365,16 +2404,6 @@ function initAuthManager() {
     });
 
     // Side panel OTP Timer Handlers
-    let spOtpCountdownInterval = null;
-    let spOtpCooldownInterval = null;
-
-    function stopSidePanelOtpTimers() {
-      if (spOtpCountdownInterval) clearInterval(spOtpCountdownInterval);
-      if (spOtpCooldownInterval) clearInterval(spOtpCooldownInterval);
-      spOtpCountdownInterval = null;
-      spOtpCooldownInterval = null;
-    }
-
     function startSidePanelOtpTimers(expiresInSec = 600, resendCooldownSec = 60) {
       stopSidePanelOtpTimers();
 
@@ -2457,8 +2486,33 @@ function initAuthManager() {
             return;
           }
 
+          // Cache credentials locally so offline local fallback works reliably
+          if (pendingSidePanelOtp && pendingSidePanelOtp.password) {
+            try {
+              const existingUsers = await getRegisteredUsersLocal();
+              if (!existingUsers[email]) {
+                const salt = generateCryptoSalt();
+                const passwordHash = await hashPasswordPBKDF2(pendingSidePanelOtp.password, salt);
+                existingUsers[email] = {
+                  email,
+                  full_name: user.full_name || email.split("@")[0],
+                  salt,
+                  password_hash: passwordHash,
+                  password_changed_at: user.password_changed_at || new Date().toISOString(),
+                  password_history: [],
+                  created_at: user.created_at || new Date().toISOString()
+                };
+                if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
+                  await new Promise(r => chrome.storage.local.set({ safeinbox_registered_users: existingUsers }, r));
+                } else if (typeof localStorage !== "undefined") {
+                  localStorage.setItem("safeinbox_registered_users", JSON.stringify(existingUsers));
+                }
+              }
+            } catch {}
+          }
+
           resetSignInFailures();
-          await saveAuthSession(token, user, refreshToken);
+          await saveAuthSession(token, user, refreshToken, false);
           stopSidePanelOtpTimers();
           pendingSidePanelOtp = null;
           pendingSidePanelSignUp = null;
@@ -2772,11 +2826,25 @@ function initAuthManager() {
     });
   }
 
-  // Sync across tabs
+  // Sync across tabs and listen for auth updates from Welcome Page / Service Worker
   if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.onChanged) {
     chrome.storage.onChanged.addListener((changes, area) => {
-      if (area === "local" && changes.safeinbox_auth) {
+      if (area === "local" && (changes.safeinbox_auth || changes.safeinbox_user_session)) {
         refreshAuthState();
+        chrome.storage.local.get(["safeinbox_auth"], (res) => {
+          if (res && res.safeinbox_auth && res.safeinbox_auth.token) {
+            void refreshCurrentActiveEmail();
+          }
+        });
+      }
+    });
+  }
+
+  if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.onMessage) {
+    chrome.runtime.onMessage.addListener((request) => {
+      if (request.type === "AUTH_STATE_CHANGED") {
+        refreshAuthState();
+        void refreshCurrentActiveEmail();
       }
     });
   }

@@ -27,6 +27,11 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     sendResponse({ status: "ok" });
     return true;
   }
+  if (request.type === "AUTH_STATE_CHANGED" || request.action === "AUTH_STATE_CHANGED") {
+    void handleAuthSyncChange();
+    sendResponse({ status: "ok" });
+    return true;
+  }
 });
 
 // =============================================================================
@@ -355,6 +360,52 @@ function getEmailScanFingerprint(emailData, emailUrls) {
 
 let scanDebounceTimer = null;
 
+async function checkUserAuthenticated() {
+  const authRes = await new Promise((resolve) => {
+    try {
+      if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
+        chrome.storage.local.get(["safeinbox_auth"], resolve);
+      } else {
+        resolve({});
+      }
+    } catch {
+      resolve({});
+    }
+  });
+
+  const auth = authRes && authRes.safeinbox_auth;
+  const FIFTEEN_DAYS_MS = 15 * 24 * 60 * 60 * 1000;
+  return Boolean(auth && auth.token && auth.user && (!auth.saved_at || (Date.now() - auth.saved_at <= FIFTEEN_DAYS_MS)));
+}
+
+async function handleAuthSyncChange() {
+  const isAuthenticated = await checkUserAuthenticated();
+  const containers = document.querySelectorAll("[data-aegisai-scanned]");
+
+  if (isAuthenticated) {
+    // Release locked containers and remove auth lock banner
+    containers.forEach((container) => {
+      if (container.dataset.aegisaiScanned === "locked") {
+        container.removeAttribute("data-aegisai-scanned");
+        container.removeAttribute("data-aegisai-scan-fingerprint");
+        container.removeAttribute("data-aegisai-pending-rescan");
+        const lockedBanner = container.querySelector(".aegisai-auth-locked-banner");
+        if (lockedBanner) lockedBanner.remove();
+      }
+    });
+    // Trigger immediate re-scan for the active open email
+    detectAndScanOpenEmails();
+  } else {
+    // User signed out: lock any open email container
+    containers.forEach((container) => {
+      if (container.dataset.aegisaiScanned !== "locked") {
+        container.dataset.aegisaiScanned = "locked";
+        renderAuthRequiredBanner(container);
+      }
+    });
+  }
+}
+
 function startAutoEmailObserver() {
   if (!isWebmailDomain()) return;
 
@@ -366,6 +417,29 @@ function startAutoEmailObserver() {
   observer.observe(document.body, { childList: true, characterData: true, subtree: true });
   // Initial check
   detectAndScanOpenEmails();
+
+  // Listen to chrome.storage.onChanged for authentication updates across extension (Welcome page, Side Panel)
+  if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.onChanged) {
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === "local" && (changes.safeinbox_auth || changes.safeinbox_user_session)) {
+        void handleAuthSyncChange();
+      }
+    });
+  }
+
+  // Listen to tab visibility & window focus (e.g. when switching back from welcome.html tab)
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        void handleAuthSyncChange();
+      }
+    });
+  }
+  if (typeof window !== "undefined") {
+    window.addEventListener("focus", () => {
+      void handleAuthSyncChange();
+    });
+  }
 }
 
 /**
@@ -457,26 +531,20 @@ async function processSingleEmailContainer(containerEl, clientType) {
   }
 
   // Strict Authentication Guard: features require an active account
-  const authRes = await new Promise((resolve) => {
-    try {
-      if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
-        chrome.storage.local.get(["safeinbox_auth"], resolve);
-      } else {
-        resolve({});
-      }
-    } catch {
-      resolve({});
-    }
-  });
-
-  const auth = authRes && authRes.safeinbox_auth;
-  const FIFTEEN_DAYS_MS = 15 * 24 * 60 * 60 * 1000;
-  const isAuthenticated = Boolean(auth && auth.token && auth.user && (!auth.saved_at || (Date.now() - auth.saved_at <= FIFTEEN_DAYS_MS)));
+  const isAuthenticated = await checkUserAuthenticated();
 
   if (!isAuthenticated) {
     renderAuthRequiredBanner(containerEl);
     containerEl.dataset.aegisaiScanned = "locked";
     return;
+  }
+
+  // If container was previously locked, clear lock state and remove lock banner
+  if (containerEl.dataset.aegisaiScanned === "locked") {
+    containerEl.removeAttribute("data-aegisai-scanned");
+    containerEl.removeAttribute("data-aegisai-scan-fingerprint");
+    const existingLockBanner = containerEl.querySelector(".aegisai-auth-locked-banner");
+    if (existingLockBanner) existingLockBanner.remove();
   }
   const emailUrls = EmailThreatUtils.extractUrlsFromEmail(
     emailData.bodyText,

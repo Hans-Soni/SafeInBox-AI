@@ -41,6 +41,33 @@
 
 ## Change log
 
+### 2026-11-30 — Fix Auth State Synchronization & Session Lifecycle Across Welcome Page, Side Panel, and In-Page Banners
+
+- **Background Service Worker Broadcast (`extension/src/background/serviceWorker.js`)**:
+  - Wired `chrome.storage.onChanged` in the background service worker to actively broadcast `AUTH_STATE_CHANGED` messages containing live authentication status (`isAuthenticated`) to all open browser tabs (webmail reading panes and side panels) whenever `safeinbox_auth` or `safeinbox_user_session` changes in local storage.
+- **In-Page Webmail Banners Reactive Lifecycle (`extension/src/content/contentScript.js`)**:
+  - Implemented `checkUserAuthenticated()` and `handleAuthSyncChange()`.
+  - Added listeners for `chrome.storage.onChanged`, runtime message `AUTH_STATE_CHANGED`, document `visibilitychange`, and window `focus`.
+  - When the user signs in (on Welcome page or in the Side Panel):
+    - Automatically discovers any email containers marked `dataset.aegisaiScanned = "locked"`.
+    - Purges the `.aegisai-auth-locked-banner` and resets container scanning attributes.
+    - Immediately triggers `detectAndScanOpenEmails()`, restoring Banner 1, Banner 2, and Banner 3 without requiring a manual page refresh.
+    - Synchronizes the scanned email with the Side Panel via `notifySidePanelOfEmail`.
+  - When the user signs out, automatically marks active containers as locked and renders `renderAuthRequiredBanner(container)`.
+- **Side Panel Authentication & OTP Verification Fixes (`extension/src/ui/sidepanelController.js`)**:
+  - **Fixed 15-Day Session Expiration Bug**: Resolved issue where `saveAuthSession` was reusing an expired `saved_at` timestamp from `existing.safeinbox_auth`, which caused newly authenticated users signing in through the Side Panel with OTP to be immediately signed out by `refreshAuthState()`. `saveAuthSession` now defaults `preserveSavedAt = false` upon new sign-in/sign-up and sets `saved_at: Date.now()`.
+  - **Local Credential Caching for OTP Sign-In**: Caches credentials using local PBKDF2 hashing in `safeinbox_registered_users` during OTP sign-in verification, guaranteeing offline fallback parity.
+  - **Modal & View Reset Hygiene**: In `showAuthModal()`, `closeAuthModal()`, `switchAuthTab()`, and `btnAuthBackToSignUp`, explicitly resets and hides `authOtpVerificationView`, stops active countdown and resend cooldown timers, and clears `pendingSidePanelOtp`.
+  - **Dynamic Backend URL Fallback**: Caches stored `cloudBackendUrl` from `chrome.storage.local` so `getBackendBaseUrl()` functions reliably even when the DOM input element is omitted.
+  - **Active Tab Email Refresh**: Re-scans and renders the active tab's email (`refreshCurrentActiveEmail()`) immediately upon transitioning to signed-in.
+- **Welcome Page Reactive Listener (`extension/src/ui/welcomeController.js`)**:
+  - Added `chrome.storage.onChanged` and runtime message listeners in `welcomeController.js` to automatically re-render `updateAuthUI()` whenever authentication state changes from the Side Panel.
+  - Added runtime message broadcasting (`AUTH_STATE_CHANGED`) to `saveAuth` and `removeAuth`.
+- **Validation Performed**:
+  - Client-side test suite (`npm test`): **123 passed, 0 failed** across 18 test suites in 36.10s.
+  - Backend pytest suite (`pytest backend/tests -v`): **95 passed, 0 failed** across 17 test suites in 35.75s.
+  - Live Neon Lakebase PostgreSQL database harness (`sync_and_track_neon.py`): **100% SUCCESS** across all 9 data streams on PostgreSQL 18.7.
+
 ### 2026-11-30 — Frontend Multi-Feature Synchronization: 3-Banner Webmail & 4-Tab Side Panel Layout
 
 - **Webmail In-Page 3-Banner Structure (`extension/src/content/contentScript.js`)**:

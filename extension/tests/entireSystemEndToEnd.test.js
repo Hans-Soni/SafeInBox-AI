@@ -360,3 +360,27 @@ test("Entire System Test: Action and click synchronization with SQL database and
   assert.ok(serviceWorkerJs.includes("safeinbox_pending_audits"), "serviceWorker must maintain safeinbox_pending_audits queue");
   assert.ok(serviceWorkerJs.includes("flushAllPendingCloudData"), "serviceWorker must implement flushAllPendingCloudData");
 });
+
+// -----------------------------------------------------------------------------
+// TEST 9: Auth State Synchronization Across Welcome Page, Side Panel & Banners
+// -----------------------------------------------------------------------------
+test("Entire System Test: Auth State Synchronization Across Welcome Page, Side Panel, and Webmail Banners", () => {
+  // 1. Service Worker broadcasts AUTH_STATE_CHANGED
+  assert.ok(serviceWorkerJs.includes('type: "AUTH_STATE_CHANGED"'), "serviceWorker must broadcast AUTH_STATE_CHANGED on storage changes");
+
+  // 2. Content Script listens to storage, messages, visibility, and unlocks containers
+  assert.ok(contentScriptJs.includes("checkUserAuthenticated"), "contentScript must implement checkUserAuthenticated");
+  assert.ok(contentScriptJs.includes("handleAuthSyncChange"), "contentScript must implement handleAuthSyncChange");
+  assert.ok(contentScriptJs.includes('request.type === "AUTH_STATE_CHANGED"'), "contentScript must handle AUTH_STATE_CHANGED message");
+  assert.ok(contentScriptJs.includes("visibilitychange"), "contentScript must listen to visibilitychange for reactive sync");
+  assert.ok(contentScriptJs.includes("OPEN_WELCOME_PAGE"), "contentScript lock banner must dispatch OPEN_WELCOME_PAGE");
+
+  // 3. Sidepanel Controller preserves saved_at only on rotation, closes OTP view, and refreshes active email
+  assert.ok(sidepanelJs.includes("preserveSavedAt"), "sidepanelController must allow fresh saved_at on signin/signup");
+  assert.ok(sidepanelJs.includes("refreshCurrentActiveEmail"), "sidepanelController must implement refreshCurrentActiveEmail");
+  assert.ok(sidepanelJs.includes('request.type === "AUTH_STATE_CHANGED"'), "sidepanelController must handle AUTH_STATE_CHANGED message");
+
+  // 4. Welcome Controller dispatches AUTH_STATE_CHANGED and reacts to storage changes
+  assert.ok(welcomeJs.includes('type: "AUTH_STATE_CHANGED"'), "welcomeController must notify AUTH_STATE_CHANGED on saveAuth and removeAuth");
+  assert.ok(welcomeJs.includes("storage.onChanged"), "welcomeController must listen to storage.onChanged");
+});

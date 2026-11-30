@@ -167,6 +167,19 @@ if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.onChanged)
       if (typeof SafeInboxCrypto !== "undefined" && typeof SafeInboxCrypto.clearKeyCache === "function") {
         SafeInboxCrypto.clearKeyCache();
       }
+      // Broadcast authentication status update to all active browser tabs (webmail & sidepanels)
+      if (chrome.tabs && chrome.tabs.query) {
+        chrome.tabs.query({}, (tabs) => {
+          (tabs || []).forEach((tab) => {
+            if (tab && tab.id) {
+              chrome.tabs.sendMessage(tab.id, {
+                type: "AUTH_STATE_CHANGED",
+                isAuthenticated: Boolean(changes.safeinbox_auth && changes.safeinbox_auth.newValue && changes.safeinbox_auth.newValue.token)
+              }).catch(() => {});
+            }
+          });
+        });
+      }
     }
   });
 }

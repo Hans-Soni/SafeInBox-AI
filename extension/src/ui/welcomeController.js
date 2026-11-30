@@ -276,7 +276,14 @@
           safeinbox_auth: authData,
           safeinbox_user_session: sessionData,
           cloudBackendEnabled: true
-        }, resolve);
+        }, () => {
+          try {
+            if (chrome.runtime && chrome.runtime.sendMessage) {
+              chrome.runtime.sendMessage({ type: "AUTH_STATE_CHANGED", isAuthenticated: true }).catch(() => {});
+            }
+          } catch {}
+          resolve();
+        });
       } else {
         try {
           localStorage.setItem("safeinbox_auth", JSON.stringify(authData));
@@ -311,6 +318,11 @@
           if (chrome.storage.session) {
             chrome.storage.session.remove(["activeEmailScan"]).catch(() => {});
           }
+          try {
+            if (chrome.runtime && chrome.runtime.sendMessage) {
+              chrome.runtime.sendMessage({ type: "AUTH_STATE_CHANGED", isAuthenticated: false }).catch(() => {});
+            }
+          } catch {}
           resolve();
         });
       } else {
@@ -1090,6 +1102,22 @@
       });
     });
 
+    // Reactive Synchronization: Listen for auth state changes from Side Panel or Background
+    if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.onChanged) {
+      chrome.storage.onChanged.addListener((changes, area) => {
+        if (area === "local" && (changes.safeinbox_auth || changes.safeinbox_user_session)) {
+          void updateAuthUI();
+        }
+      });
+    }
+
+    if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.onMessage) {
+      chrome.runtime.onMessage.addListener((msg) => {
+        if (msg && msg.type === "AUTH_STATE_CHANGED") {
+          void updateAuthUI();
+        }
+      });
+    }
 
     // Threat Simulator
     el.btnSimScan?.addEventListener("click", runSimulator);
