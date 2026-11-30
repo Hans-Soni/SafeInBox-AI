@@ -3,6 +3,7 @@
 importScripts("../url/urlThreatParser.js");
 importScripts("../utils/textParser.js");
 importScripts("../utils/cryptoUtils.js");
+importScripts("../utils/attachmentAnalyzer.js");
 
 const CACHE_PREFIX = "urlThreatScan:";
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -802,7 +803,8 @@ async function hashEmail(email) {
     text: email.text || "",
     body: email.body || "",
     urls: Array.isArray(email.urls) ? email.urls : [],
-    qr_codes: Array.isArray(email.qr_codes) ? email.qr_codes : []
+    qr_codes: Array.isArray(email.qr_codes) ? email.qr_codes : [],
+    attachments: Array.isArray(email.attachments) ? email.attachments : []
   });
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -895,6 +897,9 @@ async function analyzeEmailAndRespond(input) {
   email.qr_codes = Array.isArray(input.qr_codes)
     ? input.qr_codes.filter((q) => typeof q === "string").slice(0, 20)
     : [];
+  email.attachments = Array.isArray(input.attachments)
+    ? input.attachments.filter((a) => typeof a === "string").slice(0, 50)
+    : [];
   const totalCharacters = fields.reduce((sum, field) => sum + email[field].length, 0);
   if (!totalCharacters) throw new TypeError("Email content was empty.");
   if (totalCharacters > 1000000) throw new RangeError("Email content exceeds the 1 MB analysis limit.");
@@ -946,6 +951,7 @@ async function analyzeEmailAndRespond(input) {
             sender: email.sender || "",
             urls: email.urls || [],
             qr_codes: email.qr_codes || [],
+            attachments: email.attachments || [],
             raw_headers: email.raw_headers || "",
             reply_to: email.reply_to || "",
             return_path: email.return_path || ""
@@ -1005,6 +1011,19 @@ async function analyzeEmailAndRespond(input) {
         }
         if (cloudData.auth_intelligence) {
           result.auth_intelligence = cloudData.auth_intelligence;
+        }
+        if (cloudData.attachments_analyzed) {
+          result.attachments_analyzed = cloudData.attachments_analyzed;
+          if (cloudData.attachments_analyzed.has_dangerous_attachment) {
+            result.risk_score = Math.max(result.risk_score || 0, cloudData.attachments_analyzed.max_attachment_risk);
+            if (result.risk_level === "SAFE" || result.risk_level === "LOW") {
+              result.risk_level = cloudData.attachments_analyzed.max_attachment_risk >= 80 ? "CRITICAL" : "HIGH";
+            }
+            if (!Array.isArray(result.threat_vectors)) result.threat_vectors = [];
+            if (!result.threat_vectors.includes("SUSPICIOUS_ATTACHMENT")) {
+              result.threat_vectors.push("SUSPICIOUS_ATTACHMENT");
+            }
+          }
         }
         if (Array.isArray(cloudData.qr_codes_analyzed) && cloudData.qr_codes_analyzed.length > 0) {
           result.qr_codes_analyzed = cloudData.qr_codes_analyzed;

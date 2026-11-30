@@ -71,6 +71,10 @@ document.addEventListener("DOMContentLoaded", async () => {
   el.authDkimVal           = document.getElementById("authDkimVal");
   el.authDmarcVal          = document.getElementById("authDmarcVal");
   el.authSpoofDetail       = document.getElementById("authSpoofDetail");
+  el.attachmentRiskCard    = document.getElementById("attachmentRiskCard");
+  el.attachmentOverallBadge = document.getElementById("attachmentOverallBadge");
+  el.attachmentSummaryBox  = document.getElementById("attachmentSummaryBox");
+  el.attachmentsList       = document.getElementById("attachmentsList");
   el.directFeedbackCard  = document.getElementById("directFeedbackCard");
   el.directFeedbackBtns  = document.getElementById("directFeedbackBtns");
   el.directFeedbackMsg   = document.getElementById("directFeedbackMsg");
@@ -388,6 +392,7 @@ async function runEmailScan(text, suppliedUrls, metadata = {}) {
   el.emailInput.dataset.bcc = metadata.bcc || "";
   el.emailInput.dataset.subject = metadata.subject || "";
   el.emailInput.dataset.cleanBody = metadata.bodyText || "";
+  el.emailInput.dataset.attachments = JSON.stringify(metadata.attachments || []);
   if (el.activeEmailNotice) {
     el.activeEmailNotice.textContent = metadata.subject
       ? `Scanning open email: ${metadata.subject}`
@@ -2816,7 +2821,8 @@ async function executeEmailScan(text) {
     bcc,
     subject,
     urls: inp && inp.dataset.urls ? (() => { try { return JSON.parse(inp.dataset.urls); } catch { return []; } })() : [],
-    qr_codes: inp && inp.dataset.qrCodes ? (() => { try { return JSON.parse(inp.dataset.qrCodes); } catch { return []; } })() : []
+    qr_codes: inp && inp.dataset.qrCodes ? (() => { try { return JSON.parse(inp.dataset.qrCodes); } catch { return []; } })() : [],
+    attachments: inp && inp.dataset.attachments ? (() => { try { return JSON.parse(inp.dataset.attachments); } catch { return []; } })() : []
   };
   let result;
   try {
@@ -2848,6 +2854,7 @@ async function scanBatchLinks(links) {
   if (el.communityIntelCard) el.communityIntelCard.style.display = "none";
   if (el.manipulationRadarCard) el.manipulationRadarCard.style.display = "none";
   if (el.authSpoofingCard) el.authSpoofingCard.style.display = "none";
+  if (el.attachmentRiskCard) el.attachmentRiskCard.style.display = "none";
 
   el.scanProgressContainer.style.display = "flex";
   el.scanProgressFill.style.width = "0%";
@@ -3431,6 +3438,70 @@ function updateCommunityIntelDisplay(community) {
 
   const authPayload = res.auth_intelligence || (typeof EmailTextParser !== "undefined" && typeof EmailTextParser.computeEmailAuthAndSpoofing === "function" ? EmailTextParser.computeEmailAuthAndSpoofing(res.raw_headers || "", res.sender || res.sender_email || "", res.reply_to || "", res.return_path || "", res.body_text || res.text || "") : null);
   updateAuthSpoofingDisplay(authPayload);
+
+  // Attachment Risk Inspector Card (Feature 6)
+  function updateAttachmentRiskDisplay(attachmentData) {
+    if (!el.attachmentRiskCard) return;
+    const isEmail = res && (res.target_type === "EMAIL" || Boolean(res.attachments_analyzed || (attachmentData && attachmentData.total_attachments > 0)));
+    if (!isEmail || !attachmentData || !attachmentData.total_attachments) {
+      el.attachmentRiskCard.style.display = "none";
+      return;
+    }
+
+    el.attachmentRiskCard.style.display = "flex";
+    const hasDanger = attachmentData.has_dangerous_attachment;
+
+    if (el.attachmentOverallBadge) {
+      if (hasDanger) {
+        const topThreat = (attachmentData.attachments || []).find(a => a.risk_score >= 50);
+        el.attachmentOverallBadge.textContent = topThreat ? topThreat.threat_type : "THREAT DETECTED";
+        el.attachmentOverallBadge.className = "intel-badge mismatch";
+        el.attachmentOverallBadge.style.background = "rgba(239, 68, 68, 0.2)";
+        el.attachmentOverallBadge.style.color = "#fca5a5";
+        el.attachmentOverallBadge.style.borderColor = "rgba(239, 68, 68, 0.5)";
+        el.attachmentRiskCard.style.borderLeftColor = "#ef4444";
+      } else {
+        el.attachmentOverallBadge.textContent = "CLEAN ATTACHMENTS";
+        el.attachmentOverallBadge.className = "intel-badge verified";
+        el.attachmentOverallBadge.style.background = "rgba(16, 185, 129, 0.15)";
+        el.attachmentOverallBadge.style.color = "#6ee7b7";
+        el.attachmentOverallBadge.style.borderColor = "rgba(16, 185, 129, 0.4)";
+        el.attachmentRiskCard.style.borderLeftColor = "#10b981";
+      }
+    }
+
+    if (el.attachmentSummaryBox) {
+      if (hasDanger) {
+        el.attachmentSummaryBox.textContent = `🚨 ${attachmentData.threat_count} of ${attachmentData.total_attachments} attachment(s) contain dangerous extensions, scripts, or cloaking traps.`;
+        el.attachmentSummaryBox.style.color = "#ff6b7d";
+      } else {
+        el.attachmentSummaryBox.textContent = `✓ Audited ${attachmentData.total_attachments} attachment(s). No double extensions or dangerous scripts detected.`;
+        el.attachmentSummaryBox.style.color = "var(--safe-green)";
+      }
+    }
+
+    if (el.attachmentsList) {
+      el.attachmentsList.innerHTML = "";
+      const attFrag = document.createDocumentFragment();
+      (attachmentData.attachments || []).forEach(att => {
+        const isBad = att.risk_score >= 50;
+        const item = document.createElement("div");
+        item.style.cssText = `display: flex; flex-direction: column; gap: 4px; padding: 7px 10px; border-radius: 6px; background: ${isBad ? "rgba(239, 68, 68, 0.12)" : "rgba(30, 41, 59, 0.6)"}; border: 1px solid ${isBad ? "rgba(239, 68, 68, 0.35)" : "#334155"};`;
+        item.innerHTML = `
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <span style="font-size: 11.5px; font-weight: 700; color: ${isBad ? "#fca5a5" : "#f8fafc"}; font-family: monospace;">📎 ${escapeHtml(att.defanged_name || att.filename)}</span>
+            <span style="font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px; background: ${isBad ? "#ef4444" : "rgba(16, 185, 129, 0.2)"}; color: ${isBad ? "#ffffff" : "#6ee7b7"};">${escapeHtml(att.threat_type)} (${att.risk_score}%)</span>
+          </div>
+          <div style="font-size: 11px; color: #cbd5e1; line-height: 1.35;">${escapeHtml(att.details)}</div>
+        `;
+        attFrag.appendChild(item);
+      });
+      el.attachmentsList.appendChild(attFrag);
+    }
+  }
+
+  const attachmentPayload = res.attachments_analyzed || (typeof AttachmentAnalyzer !== "undefined" && typeof AttachmentAnalyzer.analyzeEmailAttachments === "function" ? AttachmentAnalyzer.analyzeEmailAttachments(res.attachments || (el.emailInput && el.emailInput.dataset.attachments ? (() => { try { return JSON.parse(el.emailInput.dataset.attachments); } catch { return []; } })() : []), res.body_text || res.text || "") : null);
+  updateAttachmentRiskDisplay(attachmentPayload);
 
   // Remediation Card
   el.remediationText.textContent = res.recommended_action || "Standard security scrutiny applies.";

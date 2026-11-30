@@ -167,6 +167,7 @@ async def scan_email(
         extracted_urls_count=len(candidate_urls),
         urls_analyzed=urls_analyzed,
         qr_codes_analyzed=qr_codes_analyzed,
+        attachments_analyzed=result.get("attachments_analyzed"),
         analysis_note=result["analysis_note"],
         community_intel=community_intel,
         manipulation_radar=result.get("manipulation_radar"),

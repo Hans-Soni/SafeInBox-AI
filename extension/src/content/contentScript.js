@@ -690,7 +690,8 @@ async function processSingleEmailContainer(containerEl, clientType) {
       body: emailData.cleanBodyText,
       body_preview: emailData.cleanBodyText.substring(0, 500),
       urls: Array.from(urlScanMap.keys()),
-      qr_codes: qrResults.filter(q => q.isUrl).map(q => q.url)
+      qr_codes: qrResults.filter(q => q.isUrl).map(q => q.url),
+      attachments: emailData.attachments || []
     });
   } catch (err) {
     console.error("SafeInbox AI email text analysis failed:", err);
@@ -760,6 +761,63 @@ async function processSingleEmailContainer(containerEl, clientType) {
     containerEl.dataset.aegisaiScanFingerprint = "";
     queueMicrotask(() => processSingleEmailContainer(containerEl, clientType));
   }
+}
+
+/**
+ * Extracts attached filenames from Gmail/Outlook/Yahoo DOM elements or references in text (Feature 6).
+ */
+function extractAttachmentFilenamesFromContainer(containerEl, clientType) {
+  const filenames = new Set();
+  if (!containerEl) return [];
+
+  const selectors = [
+    ".a5q", "span.a3I", ".aZo", "a[download]", ".aQA", "span.aV3", "[data-tooltip*='attachment' i]",
+    "div[aria-label*='Attachment' i]",
+    ".ms-AttachmentCard", "[aria-label*='Attachment' i]", "[data-testid*='attachment']", "div.attachmentCard",
+    "[data-test-id='attachment-item']", "[data-test-id='attachment-name']"
+  ];
+
+  try {
+    const elements = containerEl.querySelectorAll(selectors.join(", "));
+    elements.forEach((el) => {
+      if (el.getAttribute && el.getAttribute("download")) {
+        const val = el.getAttribute("download").trim();
+        if (val && val.includes(".")) filenames.add(val);
+      }
+      if (el.getAttribute && el.getAttribute("title")) {
+        const val = el.getAttribute("title").trim();
+        if (val && val.includes(".") && val.length < 150) filenames.add(val);
+      }
+      if (el.getAttribute && el.getAttribute("aria-label")) {
+        const val = el.getAttribute("aria-label").trim();
+        const match = val.match(/[\w\-.]+\.[a-zA-Z0-9]{2,10}(?:\.[a-zA-Z0-9]{2,10})?/);
+        if (match) filenames.add(match[0]);
+      }
+      const nameEl = el.querySelector ? el.querySelector("span.aV3, [data-test-id='attachment-name'], .ms-Persona-primaryText, [title]") : null;
+      if (nameEl && nameEl.textContent) {
+        const val = nameEl.textContent.trim();
+        if (val && val.includes(".") && val.length < 150) filenames.add(val);
+      } else if (el.textContent && el.children.length === 0) {
+        const val = el.textContent.trim();
+        if (val && val.includes(".") && val.length < 150 && !val.includes("\n")) {
+          filenames.add(val);
+        }
+      }
+    });
+  } catch (err) {
+    console.warn("SafeInbox AI attachment DOM extraction error:", err);
+  }
+
+  // Fallback: extract filenames mentioned in email body
+  if (filenames.size === 0) {
+    const bodyText = containerEl.innerText || "";
+    if (typeof AttachmentAnalyzer !== "undefined" && typeof AttachmentAnalyzer.extractAttachmentMentionsFromBody === "function") {
+      const mentions = AttachmentAnalyzer.extractAttachmentMentionsFromBody(bodyText);
+      mentions.forEach((m) => filenames.add(m));
+    }
+  }
+
+  return Array.from(filenames).slice(0, 50);
 }
 
 /**
@@ -842,6 +900,7 @@ function extractStructuredEmailFromElement(containerEl, clientType) {
     linkElements,
     fullRawText,
     cleanPayloadText,
+    attachments: extractAttachmentFilenamesFromContainer(containerEl, clientType),
     bodyEl
   };
 }
@@ -1236,6 +1295,27 @@ function renderContentSecurityBanner(bannerEl, verdict, emailData) {
           </div>
         </div>` : ""}
 
+        ${verdict.attachments_analyzed && verdict.attachments_analyzed.has_dangerous_attachment ? `
+        <div class="aegisai-attachment-threat-box" style="display:flex !important; flex-direction:column !important; gap:6px !important; background:rgba(239, 68, 68, 0.14) !important; border:1px solid rgba(239, 68, 68, 0.45) !important; border-radius:8px !important; padding:10px 14px !important; margin:10px 0 !important;">
+          <div style="display:flex !important; justify-content:space-between !important; align-items:center !important;">
+            <div style="display:flex !important; align-items:center !important; gap:6px !important; font-size:12px !important; font-weight:700 !important; color:#fca5a5 !important;">
+              <span>📎 Suspicious Attachment Alert:</span>
+              <span style="font-size:10.5px !important; padding:2px 7px !important; border-radius:4px !important; background:#ef4444 !important; color:#ffffff !important; font-weight:700 !important;">${escapeHtml(verdict.attachments_analyzed.attachments.find(a => a.risk_score >= 50)?.threat_type || "DANGEROUS FILE")}</span>
+            </div>
+            <span style="font-size:11px !important; color:#fca5a5 !important; font-weight:700 !important;">${verdict.attachments_analyzed.threat_count} threat file${verdict.attachments_analyzed.threat_count !== 1 ? "s" : ""}</span>
+          </div>
+          <div style="display:flex !important; flex-direction:column !important; gap:4px !important; margin-top:2px !important;">
+            ${verdict.attachments_analyzed.attachments.filter(a => a.risk_score >= 50).map(a => `
+              <div style="font-size:11.5px !important; color:#f8fafc !important; line-height:1.4 !important; background:rgba(0,0,0,0.25) !important; padding:5px 8px !important; border-radius:4px !important;">
+                <strong>⚠️ ${escapeHtml(a.defanged_name)}:</strong> ${escapeHtml(a.details)}
+              </div>
+            `).join("")}
+          </div>
+          <div style="font-size:11px !important; color:#fca5a5 !important; margin-top:2px !important; font-weight:600 !important;">
+            🛡️ Guidance: Do not open or run these files. Attackers disguise executables and scripts behind double extensions or disk images.
+          </div>
+        </div>` : ""}
+
         <div class="aegisai-email-fields-card">
           <div class="aegisai-email-fields-title">📧 Scanned Email Fields (Text Only)</div>
           <div class="aegisai-email-field-row">
@@ -1503,7 +1583,8 @@ function notifySidePanelOfEmail(emailData, urls) {
       subject: emailData.subject,
       text: emailData.cleanPayloadText,
       bodyText: emailData.cleanBodyText,
-      urls
+      urls,
+      attachments: emailData.attachments || []
     }
   }, (response) => {
     if (chrome.runtime.lastError) {
@@ -1524,7 +1605,8 @@ async function scanEmailPayload(payload) {
     subject: payload.subject || "",
     bcc: payload.bcc || "",
     urls: Array.isArray(payload.urls) ? payload.urls : [],
-    qr_codes: Array.isArray(payload.qr_codes) ? payload.qr_codes : []
+    qr_codes: Array.isArray(payload.qr_codes) ? payload.qr_codes : [],
+    attachments: Array.isArray(payload.attachments) ? payload.attachments : []
   };
   try {
     const response = await new Promise((resolve, reject) => {

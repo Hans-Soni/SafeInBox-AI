@@ -2,6 +2,7 @@
 
 import html
 import re
+from app.services.attachment_analyzer import analyze_attachments
 
 BRANDS = [
     {"name": "PayPal", "domains": ["paypal.com", "paypal.me"], "terms": ["paypal", "pay pal"]},
@@ -599,6 +600,24 @@ def analyze_email_text(input_data: dict) -> dict:
                 0.40
             )
 
+    # Feature 6: Suspicious Attachment File Extension & Double-Extension Trap
+    attachments_input = input_data.get("attachments") or []
+    attachment_summary = analyze_attachments(attachments_input, body_text)
+    if attachment_summary["has_dangerous_attachment"]:
+        for att in attachment_summary["attachments"]:
+            if att["risk_score"] >= 50:
+                tt = att["threat_type"]
+                rule_id = f"RULE_ATTACHMENT_{tt}"
+                severity = att["risk_level"]
+                add_evidence(
+                    rule_id,
+                    severity,
+                    att["details"],
+                    att["remediation"],
+                    "SUSPICIOUS_ATTACHMENT",
+                    att["risk_score"] / 100.0
+                )
+
     risk_score_float = min(1.0, round(heuristic_risk, 4))
     risk_score = round(risk_score_float * 100)
 
@@ -642,6 +661,7 @@ def analyze_email_text(input_data: dict) -> dict:
         },
         "manipulation_radar": compute_manipulation_radar(subject, body_text, sender_raw, threat_vectors),
         "auth_intelligence": auth_info,
+        "attachments_analyzed": attachment_summary,
         "extracted_urls_count": len(input_data.get("urls") or []),
         "analysis_note": "Server-side heuristic analysis complete."
     }

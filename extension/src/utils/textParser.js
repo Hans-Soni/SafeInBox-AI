@@ -597,6 +597,37 @@
       }
     }
 
+    // Feature 6: Suspicious Attachment File Extension & Double-Extension Trap
+    let attachmentSummary = {
+      total_attachments: 0,
+      threat_count: 0,
+      max_attachment_risk: 0,
+      has_dangerous_attachment: false,
+      attachments: []
+    };
+    const analyzer = typeof AttachmentAnalyzer !== "undefined"
+      ? AttachmentAnalyzer
+      : (typeof require === "function" ? (() => { try { return require("./attachmentAnalyzer.js"); } catch { return null; } })() : null);
+
+    if (analyzer && typeof analyzer.analyzeEmailAttachments === "function") {
+      attachmentSummary = analyzer.analyzeEmailAttachments(input.attachments || [], bodyText);
+      if (attachmentSummary.has_dangerous_attachment) {
+        vectors.add("SUSPICIOUS_ATTACHMENT");
+        for (const att of attachmentSummary.attachments) {
+          if (att.risk_score >= 50) {
+            findings.push(makeFinding(
+              `RULE_ATTACHMENT_${att.threat_type}`,
+              att.risk_level,
+              att.details,
+              att.remediation,
+              "SUSPICIOUS_ATTACHMENT"
+            ));
+            heuristicRisk += att.risk_score / 100.0;
+          }
+        }
+      }
+    }
+
     const normalizedText = [
       normalizedSubject && `subject: ${normalizedSubject}`,
       normalizedSender && `sender: ${normalizedSender}`,
@@ -634,6 +665,7 @@
       },
       manipulation_radar: computeManipulationRadar(subject, bodyText, senderValue, vectors),
       auth_intelligence: authInfo,
+      attachments_analyzed: attachmentSummary,
       extracted_urls_count: urls.length,
       urls_analyzed: [],
       risk_level: level,

@@ -47,6 +47,28 @@ class EmailAuthStatus(BaseModel):
     details: str = ""
 
 
+class EmailAttachmentInfo(BaseModel):
+    """Detailed audit of an individual attachment filename (Feature 6)."""
+    filename: str
+    defanged_name: str
+    extension: str
+    detected_extensions: list[str] = []
+    risk_score: int
+    risk_level: str
+    threat_type: str
+    details: str
+    remediation: str
+
+
+class EmailAttachmentSummary(BaseModel):
+    """Aggregated attachment threat summary (Feature 6)."""
+    total_attachments: int = 0
+    threat_count: int = 0
+    max_attachment_risk: int = 0
+    has_dangerous_attachment: bool = False
+    attachments: list[EmailAttachmentInfo] = []
+
+
 class EmailScanRequest(BaseModel):
     """Email threat scan request payload."""
     sender: str = Field(default="", max_length=512)
@@ -58,6 +80,7 @@ class EmailScanRequest(BaseModel):
     body: str = Field(default="", max_length=1_000_000)
     urls: list[str] | None = Field(default_factory=list, max_length=100)
     qr_codes: list[str] | None = Field(default_factory=list, max_length=20)
+    attachments: list[str] | None = Field(default_factory=list, max_length=50)
     raw_headers: str | None = Field(default=None, max_length=65_536)
     reply_to: str | None = Field(default=None, max_length=512)
     return_path: str | None = Field(default=None, max_length=512)
@@ -77,6 +100,7 @@ class EmailScanResponse(BaseModel):
     extracted_urls_count: int
     urls_analyzed: list[dict[str, Any]] = []
     qr_codes_analyzed: list[dict[str, Any]] = []
+    attachments_analyzed: EmailAttachmentSummary | None = None
     analysis_note: str = ""
     community_intel: CommunityIntelResponse | None = None
     manipulation_radar: ManipulationRadar | None = None
