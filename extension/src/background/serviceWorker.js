@@ -999,8 +999,19 @@ async function analyzeEmailAndRespond(input) {
         result.analysis_note = analysisWarning || `Heuristic-only result; ${inferenceUnavailable}`;
       }
     }
-    if (!result.manipulation_radar && typeof EmailTextParser !== "undefined" && typeof EmailTextParser.computeManipulationRadar === "function") {
-      result.manipulation_radar = EmailTextParser.computeManipulationRadar(email.subject, email.body || email.text, email.sender, result.threat_vectors);
+    if ((!result.manipulation_radar || !result.auth_intelligence || !result.attachments_analyzed) && typeof EmailTextParser !== "undefined") {
+      try {
+        const localParsed = EmailTextParser.analyzeEmailText(email);
+        if (!result.manipulation_radar && localParsed.manipulation_radar) {
+          result.manipulation_radar = localParsed.manipulation_radar;
+        }
+        if (!result.auth_intelligence && localParsed.auth_intelligence) {
+          result.auth_intelligence = localParsed.auth_intelligence;
+        }
+        if (!result.attachments_analyzed && localParsed.attachments_analyzed) {
+          result.attachments_analyzed = localParsed.attachments_analyzed;
+        }
+      } catch (_) {}
     }
 
     // Await the concurrently dispatched cloud community threat intelligence

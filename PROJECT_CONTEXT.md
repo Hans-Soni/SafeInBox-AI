@@ -41,6 +41,20 @@
 
 ## Change log
 
+### 2026-12-01 — Fix Webmail Banner Scanning & Output Rendering (`contentScript.js`, `serviceWorker.js`)
+
+- **Fixed `ReferenceError: defangUrl is not defined` in Webmail Banner 1 (`extension/src/content/contentScript.js`)**:
+  - Added `defangUrl(url)` delegating to `defangUrlForLog(url)` in `contentScript.js`. Previously, calling `defangUrl` inside `renderUrlSecurityBanner` threw an uncaught `ReferenceError` whenever an email contained URLs, halting `processSingleEmailContainer` and leaving Banners 1, 2, and 3 stuck on "Scanning / Analyzing".
+- **Preserved Feature 5 Redirect Unroller & Mixed Findings in `adaptEmailUrlResult` (`extension/src/content/contentScript.js`)**:
+  - Updated `adaptEmailUrlResult` to retain `is_shortlink`, `redirect_chain`, and `final_url`, fall back to `RedirectUnroller.unrollUrlClientSide` offline, and safely normalize both string and object findings.
+- **Added Resilient Banner Error Isolation & Local Attachment/Auth Fallbacks (`extension/src/content/contentScript.js`, `extension/src/background/serviceWorker.js`)**:
+  - Wrapped `renderUrlSecurityBanner`, `renderContentSecurityBanner`, and `renderAttachmentSecurityBanner` in independent `try/catch` guards so an error in one banner cannot block the others.
+  - Added local fallback computation for `attachments_analyzed` (`AttachmentAnalyzer.analyzeEmailAttachments`) in `contentScript.js` and for `auth_intelligence` / `attachments_analyzed` (`EmailTextParser.analyzeEmailText`) in `serviceWorker.js` when ONNX inference runs offline.
+  - Removed a stray `clickRecord` reference inside `record15DayEmailAudit`.
+- **Validation Performed**:
+  - Syntax checks (`node -c` on `contentScript.js` and `serviceWorker.js`) passed.
+  - Frontend test suite (`npm test`): **130 passed, 0 failed** in 19.83s.
+
 ### 2026-11-30 — Backend Overhaul: User Activity Tracking, Space-Saving Storage, DoS/DDoS Hardening & CIA Prioritization
 
 - **Comprehensive User Activity Logging (`backend/app/models/activity.py`, `backend/app/routers/activity.py`, `backend/app/services/activity_service.py`)**:

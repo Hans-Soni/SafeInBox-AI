@@ -54,6 +54,10 @@ function defangUrlForLog(url) {
     .replace(/https:\/\//gi, "hxxps://");
 }
 
+function defangUrl(url) {
+  return defangUrlForLog(url);
+}
+
 function unwrapWebmailRedirectUrl(rawUrl) {
   if (!rawUrl) return "";
   try {
@@ -246,10 +250,6 @@ function record15DayEmailAudit(emailData, emailVerdict, avgUrlRisk, compositeRis
                   if (chrome.runtime.lastError) { /* ignore */ }
                 });
               } catch (e) {}
-            }
-            // Also track via unified activity tracking engine
-            if (typeof SafeInboxActivityTracker !== "undefined" && typeof SafeInboxActivityTracker.trackUrlClick === "function") {
-              SafeInboxActivityTracker.trackUrlClick(clickRecord);
             }
 
             resolve(true);
@@ -774,7 +774,13 @@ async function processSingleEmailContainer(containerEl, clientType) {
   notifySidePanelOfEmail(emailData, emailUrls, qrResults);
 
   // RENDER PERMANENT BANNER 1 (URLs ONLY)
-  renderUrlSecurityBanner(banner1El, urlScanMap, emailData);
+  try {
+    renderUrlSecurityBanner(banner1El, urlScanMap, emailData);
+  } catch (b1Err) {
+    console.error("SafeInbox AI Banner 1 render error:", b1Err);
+    banner1El.className = "aegisai-auto-banner medium aegisai-url-banner";
+    banner1El.innerHTML = `<div class="aegisai-banner-main"><div class="aegisai-banner-icon">⚠️</div><div class="aegisai-banner-info"><div class="aegisai-banner-title"><span>URL Security Audit Encountered an Error</span></div><div class="aegisai-banner-summary">${escapeHtml(b1Err.message || "Could not render URL results.")}</div></div></div>`;
+  }
 
   // STEP 2: SCAN EMAIL CONTENT FOR BANNER 2 (TEXT ONLY)
   let emailVerdict = null;
@@ -830,12 +836,35 @@ async function processSingleEmailContainer(containerEl, clientType) {
     }
   }
 
+  // Fallback local attachment analysis if attachments_analyzed wasn't returned
+  let attachmentsSummary = emailVerdict ? emailVerdict.attachments_analyzed : null;
+  if (!attachmentsSummary && typeof AttachmentAnalyzer !== "undefined" && typeof AttachmentAnalyzer.analyzeEmailAttachments === "function") {
+    try {
+      attachmentsSummary = AttachmentAnalyzer.analyzeEmailAttachments(
+        emailData.attachments || [],
+        emailData.cleanBodyText || emailData.bodyText || ""
+      );
+    } catch (_) {}
+  }
+
   // RENDER PERMANENT BANNER 2 (CONTENT & TEXT ONLY)
-  renderContentSecurityBanner(banner2El, emailVerdict, emailData);
-  highlightSuspiciousSentences(emailData.bodyEl, emailVerdict.threat_vectors || []);
+  try {
+    renderContentSecurityBanner(banner2El, emailVerdict, emailData);
+    highlightSuspiciousSentences(emailData.bodyEl, emailVerdict.threat_vectors || []);
+  } catch (b2Err) {
+    console.error("SafeInbox AI Banner 2 render error:", b2Err);
+    banner2El.className = "aegisai-auto-banner medium aegisai-content-banner";
+    banner2El.innerHTML = `<div class="aegisai-banner-main"><div class="aegisai-banner-icon">⚠️</div><div class="aegisai-banner-info"><div class="aegisai-banner-title"><span>Email Content Audit Encountered an Error</span></div><div class="aegisai-banner-summary">${escapeHtml(b2Err.message || "Could not render email content analysis.")}</div></div></div>`;
+  }
 
   // RENDER PERMANENT BANNER 3 (ATTACHMENTS & QR CODES)
-  renderAttachmentSecurityBanner(banner3El, emailVerdict.attachments_analyzed, qrResults, emailData);
+  try {
+    renderAttachmentSecurityBanner(banner3El, attachmentsSummary, qrResults, emailData);
+  } catch (b3Err) {
+    console.error("SafeInbox AI Banner 3 render error:", b3Err);
+    banner3El.className = "aegisai-auto-banner medium aegisai-attachment-banner";
+    banner3El.innerHTML = `<div class="aegisai-banner-main"><div class="aegisai-banner-icon">⚠️</div><div class="aegisai-banner-info"><div class="aegisai-banner-title"><span>Attachment &amp; QR Audit Encountered an Error</span></div><div class="aegisai-banner-summary">${escapeHtml(b3Err.message || "Could not render attachment results.")}</div></div></div>`;
+  }
 
   // Record into 15-Day Security Digest Audit Store
   try {
@@ -1794,18 +1823,43 @@ async function analyzeEmailUrl(url) {
 }
 
 function adaptEmailUrlResult(result) {
+  let finalUrl = result.final_url || null;
+  let redirectChain = Array.isArray(result.redirect_chain) ? result.redirect_chain : [];
+  let isShortlink = Boolean(result.is_shortlink);
+
+  if (!finalUrl && typeof RedirectUnroller !== "undefined" && typeof RedirectUnroller.unrollUrlClientSide === "function" && result.inputUrl) {
+    try {
+      const localUnroll = RedirectUnroller.unrollUrlClientSide(result.inputUrl);
+      if (localUnroll) {
+        if (localUnroll.is_shortlink) isShortlink = true;
+        if (Array.isArray(localUnroll.redirect_chain) && localUnroll.redirect_chain.length > 1) {
+          redirectChain = localUnroll.redirect_chain;
+          finalUrl = localUnroll.final_url || redirectChain[redirectChain.length - 1];
+        }
+      }
+    } catch (_) {}
+  }
+
   return {
     target: result.inputUrl,
-    risk_score: Math.round(result.riskScore * 100),
+    risk_score: Math.round((result.riskScore || 0) * 100),
     risk_level: result.riskScore >= 0.8 ? "CRITICAL" : result.riskScore >= 0.6 ? "HIGH" : result.riskScore >= 0.35 ? "MEDIUM" : "SAFE",
     model_available: Boolean(result.modelAvailable),
     community_intel: result.community_intel || null,
+    is_shortlink: isShortlink,
+    redirect_chain: redirectChain,
+    final_url: finalUrl,
     analysisWarning: result.analysisWarning || "",
-    evidence: (result.findings || []).map((finding) => ({
-      severity: finding.penalty >= 0.5 ? "CRITICAL" : finding.penalty >= 0.3 ? "HIGH" : "MEDIUM",
-      rule_id: finding.attackType,
-      evidence: `${finding.title}: ${finding.detail}`
-    }))
+    evidence: (result.findings || []).map((finding) => {
+      if (typeof finding === "string") {
+        return { severity: "MEDIUM", rule_id: "CLOUD_INTEL", evidence: finding };
+      }
+      return {
+        severity: finding.penalty >= 0.5 ? "CRITICAL" : finding.penalty >= 0.3 ? "HIGH" : "MEDIUM",
+        rule_id: finding.attackType || "RULE",
+        evidence: finding.title ? `${finding.title}: ${finding.detail || ""}` : (finding.detail || String(finding))
+      };
+    })
   };
 }
 
