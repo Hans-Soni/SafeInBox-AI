@@ -334,6 +334,7 @@
     return {
       total_attachments: results.length,
       threat_count: threatCount,
+      risk_score: maxRisk,
       max_attachment_risk: maxRisk,
       has_dangerous_attachment: hasDangerous,
       attachments: results

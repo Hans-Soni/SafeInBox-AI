@@ -41,6 +41,20 @@
 
 ## Change log
 
+### 2026-12-01 — Synchronize Attachment Risk Scoring & Side Panel / Banner 3 Output
+
+- **Fixed `risk_score` Missing from `AttachmentAnalyzer.analyzeEmailAttachments` (`extension/src/utils/attachmentAnalyzer.js`)**:
+  - `analyzeEmailAttachments` previously returned only `max_attachment_risk`, while `sidepanelController.js` and `contentScript.js` read `risk_score`—causing attachment scans, Summary scores, and Banner 3 threat scores to show `0/100` even for critical attachments. Added `risk_score: maxRisk` alongside `max_attachment_risk: maxRisk`, and updated callers in `sidepanelController.js` and `contentScript.js` to fall back cleanly between both properties.
+- **Synchronized Side Panel Attachment Re-Scanning & Empty State (`extension/src/ui/sidepanelController.js`)**:
+  - Added `email.attachments || []` and `email.qr_codes || []` to `scanKey` in `handleOpenedEmailPayload` so lazy-loaded attachments or QR codes trigger a fresh Side Panel scan instead of hitting the stale `lastAutoEmailScanKey` early-return.
+  - Updated `updateAttachmentRiskDisplay` to render `attachmentRiskCard` with a clear `"NO ATTACHMENTS"` state for emails with 0 attachments rather than hiding the card on the Attachment Scanning tab.
+  - Fixed manual attachment scan risk-level mapping (`CRITICAL` / `HIGH` / `MEDIUM` / `SAFE`) in the Attachment Scanning tab.
+- **Hardened Filename Extraction Against Size Suffixes (`extension/src/content/contentScript.js`)**:
+  - Updated `extractFilenameCandidate` to strip trailing file size labels such as `(1.2 MB)` or `24 KB` and require alphabetic extension characters so numeric sizes are never misparsed as extensions.
+- **Validation Performed**:
+  - Syntax checks (`node -c`) passed on `attachmentAnalyzer.js`, `sidepanelController.js`, and `contentScript.js`.
+  - Frontend test suite (`npm test`): **130 passed, 0 failed** in 19.64s.
+
 ### 2026-12-01 — Fix Webmail Attachment Recognition & Lazy-Load Rescanning (`contentScript.js`)
 
 - **Included Attachments in Email Scan Fingerprint (`extension/src/content/contentScript.js`)**:

@@ -908,12 +908,13 @@ function extractFilenameCandidate(raw) {
   const cleaned = raw
     .replace(/^(?:download|preview|open|save|view|remove|delete|scan)\s+(?:attachment\s+)?(?:file\s+)?/i, "")
     .replace(/^attachment\s*[:\-]\s*/i, "")
+    .replace(/(?:\s*\(\s*\d+(?:\.\d+)?\s*(?:KB|MB|GB|B|bytes)\s*\)|\s+\d+(?:\.\d+)?\s*(?:KB|MB|GB|B|bytes)\b).*$/i, "")
     .trim();
   if (!cleaned || cleaned.length > 180) return "";
   if (/^https?:\/\//i.test(cleaned) || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) return "";
   if (/^(?:download all|save all|add all|view all|preview all)/i.test(cleaned)) return "";
-  // Match filename with 1+ extensions (allows spaces, parentheses, Unicode)
-  const match = cleaned.match(/([^\r\n\\/:*?"<>|]+\.[a-zA-Z0-9]{1,10}(?:\.[a-zA-Z0-9]{1,10})?)/);
+  // Match filename with 1+ extensions (allows spaces, parentheses, Unicode; requires alphabetic chars in extension)
+  const match = cleaned.match(/([^\r\n\\/:*?"<>|]+?\.[a-zA-Z]{2,10}(?:\.[a-zA-Z0-9]{2,10})?)/);
   return match ? match[1].trim() : "";
 }
 
@@ -1575,7 +1576,9 @@ function renderAttachmentSecurityBanner(bannerEl, attachmentSummary, qrResults, 
   const totalAttachments = attachmentSummary ? (attachmentSummary.total_attachments || 0) : attachments.length;
   const hasDangerousAttachment = Boolean(attachmentSummary && attachmentSummary.has_dangerous_attachment);
   const threatCount = attachmentSummary ? (attachmentSummary.threat_count || 0) : 0;
-  const attachmentRiskScore = attachmentSummary ? (attachmentSummary.risk_score || 0) : 0;
+  const attachmentRiskScore = attachmentSummary
+    ? (attachmentSummary.risk_score ?? attachmentSummary.max_attachment_risk ?? 0)
+    : 0;
 
   const qrs = Array.isArray(qrResults) ? qrResults : [];
   const qrCount = qrs.length;

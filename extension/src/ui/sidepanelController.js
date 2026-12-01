@@ -444,7 +444,15 @@ async function loadEmailScanForActiveTab(email) {
   }
   const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!activeTab || activeTab.id !== email.tabId) return;
-  const scanKey = JSON.stringify([email.tabId, email.sender, email.subject, email.text, email.urls]);
+  const scanKey = JSON.stringify([
+    email.tabId,
+    email.sender,
+    email.subject,
+    email.text,
+    email.urls,
+    email.attachments || [],
+    email.qr_codes || []
+  ]);
   if (scanKey === lastAutoEmailScanKey) {
     await clearEmailSessionIfCurrent(email);
     return;
@@ -492,8 +500,10 @@ async function runEmailScan(text, suppliedUrls, metadata = {}) {
   try {
     const textResult = await executeEmailScan(emailText);
     const urls = EmailThreatUtils.extractUrlsFromEmail(emailText, suppliedUrls || []);
-    const attRisk = textResult.attachments_analyzed && typeof textResult.attachments_analyzed.risk_score === "number"
-      ? textResult.attachments_analyzed.risk_score
+    const attRiskObj = textResult.attachments_analyzed;
+    const attRisk = attRiskObj
+      ? (typeof attRiskObj.risk_score === "number" ? attRiskObj.risk_score
+        : (typeof attRiskObj.max_attachment_risk === "number" ? attRiskObj.max_attachment_risk : null))
       : null;
 
     if (!urls.length) {
@@ -1041,13 +1051,19 @@ function initActions() {
             };
           }
           if (thisScanId !== currentScanSequenceId) return;
+          const attScore = attSummary.risk_score ?? attSummary.max_attachment_risk ?? 0;
+          const attLevel = attScore >= 80 ? "CRITICAL" : attScore >= 50 ? "HIGH" : attScore >= 25 ? "MEDIUM" : "SAFE";
           renderResults({
             target: rawInput,
             target_type: "EMAIL",
-            risk_score: attSummary.risk_score || 0,
-            risk_level: attSummary.has_dangerous_attachment ? "CRITICAL" : "SAFE",
+            risk_score: attScore,
+            risk_level: attLevel,
+            email_text_score: null,
+            email_url_average: null,
             summary: attSummary.has_dangerous_attachment
               ? `Attachment trap detected in '${rawInput}'. Disguised or executable payload.`
+              : attScore >= 25
+              ? `Attachment '${rawInput}' is an archive container. Inspect contents before opening.`
               : `Attachment '${rawInput}' analyzed. No double-extension traps detected.`,
             recommended_action: attSummary.has_dangerous_attachment
               ? "Do not open, extract, or execute this attachment."
@@ -3531,12 +3547,13 @@ function renderResults(res) {
     ? (res.email_url_average === null ? "No URLs" : `${res.email_url_average}/100`)
     : "--";
   if (el.summaryAttachmentScore) {
+    const attScoreVal = res.attachments_analyzed
+      ? (res.attachments_analyzed.risk_score ?? res.attachments_analyzed.max_attachment_risk ?? 0)
+      : 0;
     if (!isEmailResult) {
       el.summaryAttachmentScore.textContent = "--";
-    } else if (res.attachments_analyzed && typeof res.attachments_analyzed.risk_score === "number") {
-      el.summaryAttachmentScore.textContent = `${res.attachments_analyzed.risk_score}/100`;
     } else {
-      el.summaryAttachmentScore.textContent = "0/100";
+      el.summaryAttachmentScore.textContent = `${attScoreVal}/100`;
     }
   }
   el.summaryCombinedScore.textContent = `${score}/100`;
@@ -3868,12 +3885,30 @@ function renderResults(res) {
   function updateAttachmentRiskDisplay(attachmentData) {
     if (!el.attachmentRiskCard) return;
     const isEmail = res && (res.target_type === "EMAIL" || Boolean(res.attachments_analyzed || (attachmentData && attachmentData.total_attachments > 0)));
-    if (!isEmail || !attachmentData || !attachmentData.total_attachments) {
+    if (!isEmail) {
       el.attachmentRiskCard.style.display = "none";
       return;
     }
 
     el.attachmentRiskCard.style.display = "flex";
+    const totalFiles = attachmentData ? (attachmentData.total_attachments || 0) : 0;
+    if (!attachmentData || totalFiles === 0) {
+      if (el.attachmentOverallBadge) {
+        el.attachmentOverallBadge.textContent = "NO ATTACHMENTS";
+        el.attachmentOverallBadge.className = "intel-badge verified";
+        el.attachmentOverallBadge.style.background = "rgba(16, 185, 129, 0.15)";
+        el.attachmentOverallBadge.style.color = "#6ee7b7";
+        el.attachmentOverallBadge.style.borderColor = "rgba(16, 185, 129, 0.4)";
+        el.attachmentRiskCard.style.borderLeftColor = "#10b981";
+      }
+      if (el.attachmentSummaryBox) {
+        el.attachmentSummaryBox.textContent = "✓ No attached or referenced files detected in this message.";
+        el.attachmentSummaryBox.style.color = "var(--safe-green)";
+      }
+      if (el.attachmentsList) el.attachmentsList.innerHTML = "";
+      return;
+    }
+
     const hasDanger = attachmentData.has_dangerous_attachment;
 
     if (el.attachmentOverallBadge) {
@@ -4020,8 +4055,8 @@ function renderResults(res) {
       if (isEmail) {
         const textScore = scanRes.email_text_score ?? overallScore;
         const urlAvg = scanRes.email_url_average;
-        const attRisk = scanRes.attachments_analyzed && typeof scanRes.attachments_analyzed.risk_score === "number"
-          ? scanRes.attachments_analyzed.risk_score : 0;
+        const attRisk = scanRes.attachments_analyzed
+          ? (scanRes.attachments_analyzed.risk_score ?? scanRes.attachments_analyzed.max_attachment_risk ?? 0) : 0;
 
         if (overallScore >= 60) {
           threatCount++;
