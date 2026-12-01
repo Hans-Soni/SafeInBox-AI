@@ -489,7 +489,7 @@ function getActiveGmailMessage() {
   const expandedMessages = Array.from(document.querySelectorAll(".adn.ads"))
     .filter((message) => message.querySelector(".a3s.aiL"));
   return expandedMessages[expandedMessages.length - 1] ||
-    document.querySelector(".a3s.aiL")?.closest(".adn.ads") ||
+    document.querySelector(".a3s.aiL")?.closest(".adn.ads, .gs, .h7") ||
     null;
 }
 
@@ -837,9 +837,10 @@ async function processSingleEmailContainer(containerEl, clientType) {
     }
   }
 
-  // Fallback local attachment analysis if attachments_analyzed wasn't returned
+  // Fallback local attachment analysis if attachments_analyzed wasn't returned or came back empty despite extracted attachments
   let attachmentsSummary = emailVerdict ? emailVerdict.attachments_analyzed : null;
-  if (!attachmentsSummary && typeof AttachmentAnalyzer !== "undefined" && typeof AttachmentAnalyzer.analyzeEmailAttachments === "function") {
+  if ((!attachmentsSummary || (!attachmentsSummary.total_attachments && emailData.attachments && emailData.attachments.length > 0)) &&
+      typeof AttachmentAnalyzer !== "undefined" && typeof AttachmentAnalyzer.analyzeEmailAttachments === "function") {
     try {
       attachmentsSummary = AttachmentAnalyzer.analyzeEmailAttachments(
         emailData.attachments || [],
@@ -905,16 +906,20 @@ async function processSingleEmailContainer(containerEl, clientType) {
 
 function extractFilenameCandidate(raw) {
   if (!raw || typeof raw !== "string") return "";
-  const cleaned = raw
-    .replace(/^(?:download|preview|open|save|view|remove|delete|scan)\s+(?:attachment\s+)?(?:file\s+)?/i, "")
-    .replace(/^attachment\s*[:\-]\s*/i, "")
-    .replace(/(?:\s*\(\s*\d+(?:\.\d+)?\s*(?:KB|MB|GB|B|bytes)\s*\)|\s+\d+(?:\.\d+)?\s*(?:KB|MB|GB|B|bytes)\b).*$/i, "")
+  let decoded = raw;
+  try {
+    if (/%[0-9A-Fa-f]{2}/.test(decoded)) decoded = decodeURIComponent(decoded);
+  } catch (_) {}
+  const cleaned = decoded
+    .replace(/^(?:downloading|download|previewing|preview|opening|open|saving|save|viewing|view|remove|delete|scan)\s+(?:attachment\s+)?(?:file\s+)?/i, "")
+    .replace(/^attachment\s*(?:[:\-]\s*|\s+)/i, "")
+    .replace(/(?:\s*\(\s*\d+(?:\.\d+)?\s*(?:KB|MB|GB|B|bytes)\s*\)|\s*,\s*\d+(?:\.\d+)?\s*(?:KB|MB|GB|B|bytes)\b|\s+\d+(?:\.\d+)?\s*(?:KB|MB|GB|B|bytes)\b).*$/i, "")
     .trim();
   if (!cleaned || cleaned.length > 180) return "";
   if (/^https?:\/\//i.test(cleaned) || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) return "";
   if (/^(?:download all|save all|add all|view all|preview all)/i.test(cleaned)) return "";
-  // Match filename with 1+ extensions (allows spaces, parentheses, Unicode; requires alphabetic chars in extension)
-  const match = cleaned.match(/([^\r\n\\/:*?"<>|]+?\.[a-zA-Z]{2,10}(?:\.[a-zA-Z0-9]{2,10})?)/);
+  // Match filename with 1+ extensions (allows spaces, parentheses, Unicode, and alphanumeric extensions like .7z, .mp4, .ps1)
+  const match = cleaned.match(/([^\r\n\\/:*?"<>|]+?\.[a-zA-Z0-9]{0,4}[a-zA-Z][a-zA-Z0-9]{0,6}(?:\.[a-zA-Z0-9]{0,4}[a-zA-Z][a-zA-Z0-9]{0,6})?)/);
   return match ? match[1].trim() : "";
 }
 
@@ -926,18 +931,20 @@ function extractAttachmentFilenamesFromContainer(containerEl, clientType) {
   if (!containerEl) return [];
 
   const selectors = [
-    "[download_url]", ".a5q", "span.a3I", ".aZo", ".aQy", ".aQH", "a[download]", ".aQA", "span.aV3",
+    "[download_url]", "[data-download-url]", "[data-attachment-id]", "a[href*='disp=attd']", "a[href*='attid=']",
+    ".a5q", "span.a3I", ".aZo", ".aQy", ".aQH", "a[download]", ".aQA", "span.aV3", ".gmail_chip",
     ".hq.gt [title]", "[data-tooltip*='attachment' i]", "div[aria-label*='Attachment' i]",
     ".ms-AttachmentCard", "[aria-label*='Attachment' i]", "[data-testid*='attachment' i]", "div.attachmentCard",
     "[data-test-id='attachment-item']", "[data-test-id='attachment-name']", "[data-test-id='message-attachments'] [title]"
   ];
 
-  try {
-    const elements = containerEl.querySelectorAll(selectors.join(", "));
+  const scanRoot = (root) => {
+    if (!root || !root.querySelectorAll) return;
+    const elements = root.querySelectorAll(selectors.join(", "));
     elements.forEach((el) => {
       if (el.getAttribute) {
-        // Gmail download_url format: "mime/type:filename.ext:https://..."
-        const dlUrl = el.getAttribute("download_url");
+        // Gmail download_url / data-download-url format: "mime/type:filename.ext:https://..."
+        const dlUrl = el.getAttribute("download_url") || el.getAttribute("data-download-url");
         if (dlUrl) {
           const parts = dlUrl.split(":");
           if (parts.length >= 2) {
@@ -972,13 +979,25 @@ function extractAttachmentFilenamesFromContainer(containerEl, clientType) {
         if (candidate) filenames.add(candidate);
       } else if (el.textContent) {
         const firstLine = el.textContent.split(/\r?\n/)[0] || "";
-        const isNameContainer = typeof el.matches === "function" && el.matches("span.aV3, [data-test-id='attachment-name'], .aQA, .a5q");
+        const isNameContainer = typeof el.matches === "function" && el.matches("span.aV3, [data-test-id='attachment-name'], .aQA, .a5q, .gmail_chip");
         if ((el.children && el.children.length === 0) || isNameContainer) {
           const candidate = extractFilenameCandidate(firstLine);
           if (candidate) filenames.add(candidate);
         }
       }
     });
+  };
+
+  try {
+    scanRoot(containerEl);
+    // In Gmail, if attachment strip (.hq.gt) sits in a sibling/parent .gs wrapper, check it safely
+    if (filenames.size === 0 && clientType === "gmail" && containerEl.closest) {
+      const gsWrapper = containerEl.closest(".gs, .h7");
+      if (gsWrapper && gsWrapper !== containerEl) {
+        const hqBlock = gsWrapper.querySelector(".hq.gt");
+        if (hqBlock) scanRoot(hqBlock);
+      }
+    }
   } catch (err) {
     console.warn("SafeInbox AI attachment DOM extraction error:", err);
   }
@@ -2032,11 +2051,15 @@ function extractActiveEmailData() {
   if (clientType === "gmail") {
     container = getActiveGmailMessage();
   } else if (clientType === "outlook") {
-    container = document.querySelector(".ReadingPaneContainer, [aria-label='Message body']");
+    const outlookPane = document.querySelector(".ReadingPaneContainer, [aria-label='Message body']");
+    container = outlookPane
+      ? (outlookPane.closest(".ReadingPaneContainer, [role='main'], .customScrollBar") || outlookPane.parentElement || outlookPane)
+      : null;
   } else {
-    container = document.querySelector(
+    const bodyNode = document.querySelector(
       ".a3s.aiL, [data-test-id='message-view'], [data-test-id='message-body'], [data-testid='message-body']"
     );
+    container = bodyNode ? (bodyNode.closest("[data-test-id='message-view'], .message-view") || bodyNode) : null;
   }
 
   if (!container) return null;
@@ -2085,7 +2108,9 @@ if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.onMessage)
           urls: EmailThreatUtils.extractUrlsFromEmail(
             emailData.bodyText,
             emailData.linkElements.map((anchor) => anchor.href)
-          )
+          ),
+          attachments: emailData.attachments || [],
+          qr_codes: emailData.qr_codes || []
         });
       } catch (err) {
         sendResponse({ status: "error", message: err.message });

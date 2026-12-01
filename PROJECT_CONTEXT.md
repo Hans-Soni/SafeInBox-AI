@@ -41,6 +41,20 @@
 
 ## Change log
 
+### 2026-12-01 — Complete Webmail Attachment Extraction & Side Panel Pull Sync
+
+- **Added Missing `attachments` and `qr_codes` to Side Panel Pull Response (`extension/src/content/contentScript.js`)**:
+  - Updated the `extract_email_content` message handler to include `attachments: emailData.attachments || []` and `qr_codes: emailData.qr_codes || []` when the Side Panel requests the active email directly from the tab (`requestEmailFromTab`).
+  - Widened Outlook and Yahoo container extraction in `extractActiveEmailData()` so attachment wells above/outside the message body node are included.
+- **Expanded Gmail/Outlook Attachment Selectors & Extension Regex (`extension/src/content/contentScript.js`)**:
+  - Updated `extractFilenameCandidate` to decode URL-encoded `download_url` filenames, strip `"Attachment "` / `"Downloading "` / `"Previewing "` prefixes and comma-separated size suffixes, and match alphanumeric extensions containing digits (e.g., `.7z`, `.mp4`, `.mp3`, `.ps1`, `.ps2`).
+  - Added `[data-download-url]`, `[data-attachment-id]`, `a[href*='disp=attd']`, `a[href*='attid=']`, `.gmail_chip`, and sibling `.hq.gt` lookup inside `.gs`/`.h7` in `extractAttachmentFilenamesFromContainer`.
+- **Added Empty-Cloud Attachment Fallback in Both Banner 3 & Side Panel (`extension/src/content/contentScript.js`, `extension/src/ui/sidepanelController.js`)**:
+  - When `attachments_analyzed` comes back with `total_attachments === 0` despite extracted `attachments.length > 0`, both Banner 3 and `updateAttachmentRiskDisplay` now automatically run `AttachmentAnalyzer.analyzeEmailAttachments(...)` locally.
+- **Validation Performed**:
+  - `node -c` syntax checks passed on `contentScript.js` and `sidepanelController.js`.
+  - Frontend test suite (`npm test`): **130 passed, 0 failed** in 21.13s.
+
 ### 2026-12-01 — Synchronize Attachment Risk Scoring & Side Panel / Banner 3 Output
 
 - **Fixed `risk_score` Missing from `AttachmentAnalyzer.analyzeEmailAttachments` (`extension/src/utils/attachmentAnalyzer.js`)**:

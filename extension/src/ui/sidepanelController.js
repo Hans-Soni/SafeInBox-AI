@@ -3973,7 +3973,16 @@ function renderResults(res) {
     }
   }
 
-  const attachmentPayload = res.attachments_analyzed || (typeof AttachmentAnalyzer !== "undefined" && typeof AttachmentAnalyzer.analyzeEmailAttachments === "function" ? AttachmentAnalyzer.analyzeEmailAttachments(res.attachments || (el.emailInput && el.emailInput.dataset.attachments ? (() => { try { return JSON.parse(el.emailInput.dataset.attachments); } catch { return []; } })() : []), res.body_text || res.text || "") : null);
+  const parsedDatasetAttachments = (el.emailInput && el.emailInput.dataset.attachments)
+    ? (() => { try { return JSON.parse(el.emailInput.dataset.attachments); } catch { return []; } })()
+    : [];
+  const rawAttList = (Array.isArray(res.attachments) && res.attachments.length > 0) ? res.attachments : parsedDatasetAttachments;
+  const hasEmptyCloudAtt = res.attachments_analyzed && !res.attachments_analyzed.total_attachments && rawAttList.length > 0;
+  const attachmentPayload = (!hasEmptyCloudAtt && res.attachments_analyzed)
+    ? res.attachments_analyzed
+    : (typeof AttachmentAnalyzer !== "undefined" && typeof AttachmentAnalyzer.analyzeEmailAttachments === "function"
+      ? AttachmentAnalyzer.analyzeEmailAttachments(rawAttList, res.body_text || res.text || "")
+      : res.attachments_analyzed || null);
   updateAttachmentRiskDisplay(attachmentPayload);
 
   // Inline QR Code & Quishing Defense Card (Feature 2)
