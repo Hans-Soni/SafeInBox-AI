@@ -364,7 +364,8 @@ function getEmailScanFingerprint(emailData, emailUrls) {
     emailData.bcc,
     emailData.subject,
     emailData.cleanBodyText,
-    emailUrls
+    emailUrls,
+    emailData.attachments || []
   ]);
 }
 
@@ -467,7 +468,7 @@ function detectAndScanOpenEmails() {
   // 2. Outlook Web Message Reading Pane
   const outlookPane = document.querySelector(".ReadingPaneContainer, [aria-label='Message body']");
   if (outlookPane) {
-    const container = outlookPane.closest(".customScrollBar") || outlookPane.parentElement;
+    const container = outlookPane.closest(".ReadingPaneContainer, [role='main'], .customScrollBar") || outlookPane.parentElement;
     if (container) {
       processSingleEmailContainer(container, "outlook");
     }
@@ -902,6 +903,20 @@ async function processSingleEmailContainer(containerEl, clientType) {
   }
 }
 
+function extractFilenameCandidate(raw) {
+  if (!raw || typeof raw !== "string") return "";
+  const cleaned = raw
+    .replace(/^(?:download|preview|open|save|view|remove|delete|scan)\s+(?:attachment\s+)?(?:file\s+)?/i, "")
+    .replace(/^attachment\s*[:\-]\s*/i, "")
+    .trim();
+  if (!cleaned || cleaned.length > 180) return "";
+  if (/^https?:\/\//i.test(cleaned) || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) return "";
+  if (/^(?:download all|save all|add all|view all|preview all)/i.test(cleaned)) return "";
+  // Match filename with 1+ extensions (allows spaces, parentheses, Unicode)
+  const match = cleaned.match(/([^\r\n\\/:*?"<>|]+\.[a-zA-Z0-9]{1,10}(?:\.[a-zA-Z0-9]{1,10})?)/);
+  return match ? match[1].trim() : "";
+}
+
 /**
  * Extracts attached filenames from Gmail/Outlook/Yahoo DOM elements or references in text (Feature 6).
  */
@@ -910,36 +925,56 @@ function extractAttachmentFilenamesFromContainer(containerEl, clientType) {
   if (!containerEl) return [];
 
   const selectors = [
-    ".a5q", "span.a3I", ".aZo", "a[download]", ".aQA", "span.aV3", "[data-tooltip*='attachment' i]",
-    "div[aria-label*='Attachment' i]",
-    ".ms-AttachmentCard", "[aria-label*='Attachment' i]", "[data-testid*='attachment']", "div.attachmentCard",
-    "[data-test-id='attachment-item']", "[data-test-id='attachment-name']"
+    "[download_url]", ".a5q", "span.a3I", ".aZo", ".aQy", ".aQH", "a[download]", ".aQA", "span.aV3",
+    ".hq.gt [title]", "[data-tooltip*='attachment' i]", "div[aria-label*='Attachment' i]",
+    ".ms-AttachmentCard", "[aria-label*='Attachment' i]", "[data-testid*='attachment' i]", "div.attachmentCard",
+    "[data-test-id='attachment-item']", "[data-test-id='attachment-name']", "[data-test-id='message-attachments'] [title]"
   ];
 
   try {
     const elements = containerEl.querySelectorAll(selectors.join(", "));
     elements.forEach((el) => {
-      if (el.getAttribute && el.getAttribute("download")) {
-        const val = el.getAttribute("download").trim();
-        if (val && val.includes(".")) filenames.add(val);
-      }
-      if (el.getAttribute && el.getAttribute("title")) {
-        const val = el.getAttribute("title").trim();
-        if (val && val.includes(".") && val.length < 150) filenames.add(val);
-      }
-      if (el.getAttribute && el.getAttribute("aria-label")) {
-        const val = el.getAttribute("aria-label").trim();
-        const match = val.match(/[\w\-.]+\.[a-zA-Z0-9]{2,10}(?:\.[a-zA-Z0-9]{2,10})?/);
-        if (match) filenames.add(match[0]);
+      if (el.getAttribute) {
+        // Gmail download_url format: "mime/type:filename.ext:https://..."
+        const dlUrl = el.getAttribute("download_url");
+        if (dlUrl) {
+          const parts = dlUrl.split(":");
+          if (parts.length >= 2) {
+            const candidate = extractFilenameCandidate(parts[1]);
+            if (candidate) filenames.add(candidate);
+          }
+        }
+        const dlAttr = el.getAttribute("download");
+        if (dlAttr) {
+          const candidate = extractFilenameCandidate(dlAttr);
+          if (candidate) filenames.add(candidate);
+        }
+        const titleAttr = el.getAttribute("title");
+        if (titleAttr) {
+          const candidate = extractFilenameCandidate(titleAttr);
+          if (candidate) filenames.add(candidate);
+        }
+        const tooltipAttr = el.getAttribute("data-tooltip");
+        if (tooltipAttr) {
+          const candidate = extractFilenameCandidate(tooltipAttr);
+          if (candidate) filenames.add(candidate);
+        }
+        const ariaAttr = el.getAttribute("aria-label");
+        if (ariaAttr) {
+          const candidate = extractFilenameCandidate(ariaAttr);
+          if (candidate) filenames.add(candidate);
+        }
       }
       const nameEl = el.querySelector ? el.querySelector("span.aV3, [data-test-id='attachment-name'], .ms-Persona-primaryText, [title]") : null;
       if (nameEl && nameEl.textContent) {
-        const val = nameEl.textContent.trim();
-        if (val && val.includes(".") && val.length < 150) filenames.add(val);
-      } else if (el.textContent && el.children.length === 0) {
-        const val = el.textContent.trim();
-        if (val && val.includes(".") && val.length < 150 && !val.includes("\n")) {
-          filenames.add(val);
+        const candidate = extractFilenameCandidate(nameEl.textContent);
+        if (candidate) filenames.add(candidate);
+      } else if (el.textContent) {
+        const firstLine = el.textContent.split(/\r?\n/)[0] || "";
+        const isNameContainer = typeof el.matches === "function" && el.matches("span.aV3, [data-test-id='attachment-name'], .aQA, .a5q");
+        if ((el.children && el.children.length === 0) || isNameContainer) {
+          const candidate = extractFilenameCandidate(firstLine);
+          if (candidate) filenames.add(candidate);
         }
       }
     });

@@ -41,6 +41,18 @@
 
 ## Change log
 
+### 2026-12-01 — Fix Webmail Attachment Recognition & Lazy-Load Rescanning (`contentScript.js`)
+
+- **Included Attachments in Email Scan Fingerprint (`extension/src/content/contentScript.js`)**:
+  - Updated `getEmailScanFingerprint(emailData, emailUrls)` to include `emailData.attachments || []`. Previously, when Gmail or Outlook rendered the email body before lazy-rendering attachment chips, the subsequent `MutationObserver` pass saw an identical fingerprint and skipped re-scanning, leaving Banner 3 showing 0 attachments.
+- **Enhanced Gmail, Outlook & Yahoo Attachment DOM Extraction (`extension/src/content/contentScript.js`)**:
+  - Added `extractFilenameCandidate(raw)` to strip webmail action prefixes (`"Download attachment "`, `"Preview attachment "`, `"Attachment: "`) and match filenames containing spaces, parentheses, or Unicode characters while filtering out bulk UI labels (`"Download all"`, `"Save all"`).
+  - Updated `extractAttachmentFilenamesFromContainer` to inspect Gmail's `download_url` attribute (`mime:filename:url`), `data-tooltip`, `.aQy`, `.aQH`, `.hq.gt [title]`, Outlook's `[data-testid*='attachment' i]`, and Yahoo's `[data-test-id='message-attachments'] [title]`.
+  - Widened Outlook container detection in `detectAndScanOpenEmails` (`closest(".ReadingPaneContainer, [role='main'], .customScrollBar")`) so the attachment well above `[aria-label='Message body']` is included in the scanned container.
+- **Validation Performed**:
+  - `node -c extension/src/content/contentScript.js` syntax check passed.
+  - Frontend test suite (`npm test`): **130 passed, 0 failed** in 21.34s.
+
 ### 2026-12-01 — Fix Webmail Banner Scanning & Output Rendering (`contentScript.js`, `serviceWorker.js`)
 
 - **Fixed `ReferenceError: defangUrl is not defined` in Webmail Banner 1 (`extension/src/content/contentScript.js`)**:
