@@ -43,10 +43,12 @@
 
 ### 2026-12-03 — Static Privacy Policy & GitHub Pages Site (`PRIVACY_POLICY.md`, `docs/`)
 
-- **Added Static GitHub Pages Site & Privacy Policy (`PRIVACY_POLICY.md`, `docs/index.html`, `docs/privacy.html`, `docs/404.html`)**:
+- **Added Static GitHub Pages Site & Privacy Policy (`PRIVACY_POLICY.md`, `docs/index.html`, `docs/privacy.html`, `docs/404.html`, `backend/app/routers/health.py`)**:
   - Added `PRIVACY_POLICY.md` at the repository root and `docs/index.html`, `docs/privacy.html`, and `docs/404.html` for GitHub / GitHub Pages hosting so Chrome Web Store and Microsoft Edge Add-ons submissions have an immediately accessible public HTTPS privacy policy URL independent of backend deployment.
+  - Added developer attribution and portfolio link (`Hans Soni`, `https://hans-soni.github.io/`) to the footer of `docs/privacy.html`, `docs/index.html`, `PRIVACY_POLICY.md`, and `backend/app/routers/health.py`.
 - **Validation Performed**:
   - Verified `PRIVACY_POLICY.md` and `docs/privacy.html` match `backend/app/routers/health.py` (`PRIVACY_POLICY_HTML`).
+  - `.\.venv\Scripts\python.exe -m pytest backend/tests/test_api.py -v`: **12 passed, 0 failed** in 5.29s.
 
 ### 2026-12-03 — Custom 404 Page (`backend/app/main.py`)
 
