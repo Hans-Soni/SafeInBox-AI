@@ -41,6 +41,24 @@
 
 ## Change log
 
+### 2026-12-03 — Pre-Deployment Internet Security Audit & Hardening
+
+- **DDoS Proxy-Spoofing & Payload Hardening (`backend/app/middleware/ddos_protection.py`)**:
+  - Hardened `DDoSRateLimitMiddleware` to extract the rightmost edge-appended IP from `X-Forwarded-For` and disallow loopback rate-limit bypasses when `X-Forwarded-For` is present (blocking `X-Forwarded-For: 127.0.0.1` rate-limit bypass attacks).
+  - Updated `MaxPayloadSizeMiddleware` to reject negative/non-numeric `Content-Length` headers with HTTP 400 and use `HTTP_413_CONTENT_TOO_LARGE` (eliminating deprecation warnings).
+- **Production Secret, Docs & CORS Lockdown (`backend/app/main.py`)**:
+  - Added startup enforcement in `lifespan` blocking `ENVIRONMENT=production` boot if default or weak `SECRET_KEY` (<32 chars) or default `APPS_SCRIPT_SECRET` is still configured.
+  - Disabled `/docs`, `/redoc`, and `/openapi.json` automatically in `production`.
+  - Disabled `allow_credentials` when `CORS_ORIGINS` includes wildcard `*` (preventing credentialed cross-origin requests on wildcard CORS).
+- **Container & Endpoint Hardening (`backend/Dockerfile`, `backend/.dockerignore`, `backend/app/routers/digest.py`, `backend/app/routers/activity.py`)**:
+  - Updated `backend/Dockerfile` to run `uvicorn` as unprivileged non-root `appuser` with `--proxy-headers`, and excluded `.env`, `.env.*`, `tests/`, and `*.md` in `backend/.dockerignore`.
+  - Switched `/api/v1/digest/dispatch-due` `X-Cron-Secret` validation to constant-time `hmac.compare_digest`.
+  - Enforced `current_user` identity binding via `get_optional_user` on `POST /api/v1/activity/email-open`, `/attachment-click`, and `/url-click` so authenticated tokens cannot log activity under another user's email.
+- **Validation Performed**:
+  - Added `test_ddos_spoofed_xff_loopback_cannot_bypass` and negative `Content-Length` checks in `backend/tests/test_activity_and_ddos.py`.
+  - Frontend test suite (`npm test`): **130 passed, 0 failed** in 4.12s.
+  - Backend test suite (`pytest backend/tests -v`): **103 passed, 0 failed, 0 warnings** in 16.47s.
+
 ### 2026-12-03 — Repository Cleanup & Self-Contained DB Sync Tests
 
 - **Removed Unwanted & Leftover Files**:

@@ -1,6 +1,7 @@
 """API router for 15-day email security digest dispatch and preview."""
 
 from datetime import datetime, timedelta, timezone
+import hmac
 from typing import List, Optional
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 from sqlalchemy import or_, select
@@ -263,8 +264,11 @@ async def trigger_due_digests(
     Internal/scheduler endpoint (for Cloud Scheduler or cron) to automatically email
     all users whose 15-day digest schedule is due (next_due_at <= now).
     """
-    expected_secrets = {s for s in (settings.APPS_SCRIPT_SECRET, settings.SECRET_KEY) if s}
-    if not x_cron_secret or x_cron_secret not in expected_secrets:
+    expected_secrets = [s for s in (settings.APPS_SCRIPT_SECRET, settings.SECRET_KEY) if s]
+    is_valid = bool(x_cron_secret) and any(
+        hmac.compare_digest(x_cron_secret, secret) for secret in expected_secrets
+    )
+    if not is_valid:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Forbidden: Invalid or missing X-Cron-Secret."

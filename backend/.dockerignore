@@ -11,6 +11,10 @@ venv/
 htmlcov/
 *.sqlite3
 *.db
+.env
+.env.*
+*.md
+tests/
 .git
 .github
 .gitignore

@@ -1,5 +1,5 @@
 # SafeInbox AI - Cloud Backend Dockerfile
-# Optimized for Google Cloud Run
+# Optimized and hardened for Google Cloud Run (non-root user, TCP 8080)
 
 FROM python:3.12-slim
 
@@ -14,10 +14,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
+# Create unprivileged non-root user
+RUN useradd --create-home --shell /bin/bash appuser
+
 # Copy application and migration code
-COPY app/ ./app/
-COPY alembic/ ./alembic/
-COPY alembic.ini .
+COPY --chown=appuser:appuser app/ ./app/
+COPY --chown=appuser:appuser alembic/ ./alembic/
+COPY --chown=appuser:appuser alembic.ini .
+
+USER appuser
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -25,5 +30,5 @@ ENV PYTHONUNBUFFERED=1 \
 
 EXPOSE 8080/tcp
 
-CMD ["sh", "-c", "alembic upgrade head || true && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8080} --workers 2 --timeout-keep-alive 30"]
+CMD ["sh", "-c", "alembic upgrade head || true && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8080} --workers 2 --proxy-headers --timeout-keep-alive 30"]
 

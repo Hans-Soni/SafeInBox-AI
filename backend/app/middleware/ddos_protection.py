@@ -46,7 +46,7 @@ class DDoSRateLimiter:
             return 300, 60
         return 180, 60
 
-    def check_rate_limit(self, client_ip: str, path: str) -> Tuple[bool, int, int, int]:
+    def check_rate_limit(self, client_ip: str, path: str, is_proxied: bool = False) -> Tuple[bool, int, int, int]:
         """
         Check whether client_ip exceeds rate limit for the given path.
         Returns: (is_limited, remaining_attempts, reset_seconds, limit)
@@ -54,8 +54,8 @@ class DDoSRateLimiter:
         if not self.enabled:
             return False, 999, 0, 999
 
-        # Whitelist local loopback in development / test harness
-        if client_ip in ("127.0.0.1", "localhost", "testserver"):
+        # Whitelist direct local loopback ONLY when not proxied (prevents X-Forwarded-For: 127.0.0.1 bypass)
+        if not is_proxied and client_ip in ("127.0.0.1", "localhost", "testserver"):
             return False, 999, 0, 999
 
         now = time.monotonic()
@@ -130,17 +130,18 @@ class DDoSRateLimitMiddleware(BaseHTTPMiddleware):
     """
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
-        # Extract client IP safely
+        # Extract rightmost client IP from X-Forwarded-For (set by trusted edge proxy) to prevent client spoofing
         forwarded = request.headers.get("x-forwarded-for")
+        is_proxied = bool(forwarded)
         if forwarded:
-            client_ip = forwarded.split(",")[0].strip()
+            client_ip = forwarded.split(",")[-1].strip() or "unknown"
         else:
             client_ip = request.client.host if request.client else "unknown"
 
         path = request.url.path
 
         # Check rate limit
-        is_limited, remaining, retry_after, limit = ddos_limiter.check_rate_limit(client_ip, path)
+        is_limited, remaining, retry_after, limit = ddos_limiter.check_rate_limit(client_ip, path, is_proxied=is_proxied)
         if is_limited:
             response = JSONResponse(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -172,14 +173,23 @@ class MaxPayloadSizeMiddleware(BaseHTTPMiddleware):
         if content_length_header:
             try:
                 content_length = int(content_length_header)
-                if content_length > MAX_REQUEST_BODY_BYTES:
-                    return JSONResponse(
-                        status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                        content={
-                            "detail": f"Payload too large. Maximum allowable request size is {MAX_REQUEST_BODY_BYTES} bytes (1 MB)."
-                        }
-                    )
             except ValueError:
-                pass
+                return JSONResponse(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    content={"detail": "Invalid Content-Length header."}
+                )
+            if content_length < 0:
+                return JSONResponse(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    content={"detail": "Invalid negative Content-Length header."}
+                )
+            if content_length > MAX_REQUEST_BODY_BYTES:
+                status_413 = getattr(status, "HTTP_413_CONTENT_TOO_LARGE", 413)
+                return JSONResponse(
+                    status_code=status_413,
+                    content={
+                        "detail": f"Payload too large. Maximum allowable request size is {MAX_REQUEST_BODY_BYTES} bytes (1 MB)."
+                    }
+                )
 
         return await call_next(request)

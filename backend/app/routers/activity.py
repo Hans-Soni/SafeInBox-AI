@@ -34,9 +34,13 @@ router = APIRouter(prefix="/api/v1/activity", tags=["User Activity & Audit Loggi
 @router.post("/email-open", response_model=EmailOpenResponse, status_code=status.HTTP_201_CREATED)
 async def log_email_open(
     payload: EmailOpenCreate,
+    current_user: Optional[User] = Depends(get_optional_user),
     db: AsyncSession = Depends(get_db)
 ) -> EmailOpenResponse:
     """Record an opened email event in the persistent database with ZK encryption and compact metrics."""
+    if current_user is not None:
+        payload.user_email = current_user.email
+        payload.user_index_id = current_user.index_id
     entry = await record_email_open(db=db, payload=payload)
     return EmailOpenResponse(
         id=entry.id,
@@ -59,9 +63,13 @@ async def log_email_open(
 @router.post("/attachment-click", response_model=AttachmentActionResponse, status_code=status.HTTP_201_CREATED)
 async def log_attachment_action(
     payload: AttachmentActionCreate,
+    current_user: Optional[User] = Depends(get_optional_user),
     db: AsyncSession = Depends(get_db)
 ) -> AttachmentActionResponse:
     """Record user interaction with an email attachment (click, preview, download, or block)."""
+    if current_user is not None:
+        payload.user_email = current_user.email
+        payload.user_index_id = current_user.index_id
     entry = await record_attachment_action(db=db, payload=payload)
     return AttachmentActionResponse(
         id=entry.id,
@@ -85,9 +93,13 @@ async def log_attachment_action(
 @router.post("/url-click", response_model=UrlClickResponse, status_code=status.HTTP_201_CREATED)
 async def log_url_click(
     payload: UrlClickCreate,
+    current_user: Optional[User] = Depends(get_optional_user),
     db: AsyncSession = Depends(get_db)
 ) -> UrlClickResponse:
     """Record a user click on an email hyperlink (mirrors /api/v1/scan/click for unified activity logging)."""
+    if current_user is not None:
+        payload.user_email = current_user.email
+        payload.user_index_id = current_user.index_id
     return await record_click(payload=payload, db=db)
 
 

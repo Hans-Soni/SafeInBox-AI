@@ -215,6 +215,31 @@ async def test_ddos_payload_limit():
         assert res.status_code == 413
         assert "Payload too large" in res.json()["detail"]
 
+        # Negative Content-Length rejected with 400
+        bad_res = await client.post("/api/v1/activity/email-open", headers={"Content-Length": "-5"}, content=b"")
+        assert bad_res.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_ddos_spoofed_xff_loopback_cannot_bypass():
+    """Verify X-Forwarded-For: 127.0.0.1 cannot bypass DDoS rate limiting."""
+    from app.middleware.ddos_protection import ddos_limiter
+
+    ddos_limiter.reset()
+    try:
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            headers = {"X-Forwarded-For": "127.0.0.1"}
+            for _ in range(30):
+                res = await client.post("/api/v1/auth/signin", json={}, headers=headers)
+                assert res.status_code != 429
+            # 31st request on /api/v1/auth/ MUST trigger 429 even with spoofed 127.0.0.1
+            blocked = await client.post("/api/v1/auth/signin", json={}, headers=headers)
+            assert blocked.status_code == 429
+            assert "Retry-After" in blocked.headers
+    finally:
+        ddos_limiter.reset()
+
 
 @pytest.mark.asyncio
 async def test_15day_rolling_purge():

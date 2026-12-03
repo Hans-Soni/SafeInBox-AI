@@ -74,18 +74,30 @@ class SecurityTransportMiddleware(BaseHTTPMiddleware):
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Startup and shutdown lifecycle handler."""
+    if settings.ENVIRONMENT.lower() == "production":
+        if (
+            not settings.SECRET_KEY
+            or settings.SECRET_KEY == "safeinbox-ai-secret-key-change-in-production-2026-secure"
+            or len(settings.SECRET_KEY) < 32
+        ):
+            raise RuntimeError("SECURITY VIOLATION: Default or weak SECRET_KEY is not permitted in production.")
+        if settings.APPS_SCRIPT_SECRET == "safeinbox_secret_key":
+            raise RuntimeError("SECURITY VIOLATION: Default APPS_SCRIPT_SECRET is not permitted in production.")
     # Initialize database tables
     await init_db()
     yield
 
+
+_is_prod = settings.ENVIRONMENT.lower() == "production"
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
     version=settings.VERSION,
     description="Asynchronous cloud threat intelligence backend and 15-day security audit digest for SafeInbox AI.",
     lifespan=lifespan,
-    docs_url="/docs",
-    redoc_url="/redoc"
+    docs_url=None if _is_prod else "/docs",
+    redoc_url=None if _is_prod else "/redoc",
+    openapi_url=None if _is_prod else "/openapi.json",
 )
 
 # Security and HTTPS enforcement middleware
@@ -94,10 +106,11 @@ app.add_middleware(DDoSRateLimitMiddleware)
 app.add_middleware(MaxPayloadSizeMiddleware)
 
 # CORS configuration allowing Chrome extensions and web apps
+_cors_has_wildcard = settings.CORS_ORIGINS == ["*"] or "*" in settings.CORS_ORIGINS
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
-    allow_credentials=True,
+    allow_credentials=not _cors_has_wildcard,
     allow_methods=["*"],
     allow_headers=["*"],
 )
