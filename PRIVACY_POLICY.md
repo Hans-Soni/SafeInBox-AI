@@ -36,5 +36,5 @@ You can use local browser scanning offline, disable cloud sync, toggle or custom
 
 ---
 
-SafeInbox AI Security Team • Contact: `security-digest@safeinbox.ai`  
+SafeInbox AI Security Team • Contact: `safeinboxai@gmail.com`  
 Developed by **Hans Soni** • Portfolio: [https://hans-soni.github.io/](https://hans-soni.github.io/)

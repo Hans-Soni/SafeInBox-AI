@@ -147,7 +147,7 @@ def generate_otp_email_html(
                             </div>
 
                             <p style="font-size:12px;color:#64748b;line-height:1.5;margin:0;">
-                                Questions or concerns? Contact our security operations team at <a href="mailto:security@safeinbox.ai" style="color:#38bdf8;text-decoration:none;">security@safeinbox.ai</a>.
+                                Questions or concerns? Contact our security operations team at <a href="mailto:safeinboxai@gmail.com" style="color:#38bdf8;text-decoration:none;">safeinboxai@gmail.com</a>.
                             </p>
                         </td>
                     </tr>
