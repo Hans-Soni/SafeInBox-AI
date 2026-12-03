@@ -41,6 +41,20 @@
 
 ## Change log
 
+### 2026-12-03 — Deployment Readiness: Store Packaging, Cloud Run Secrets & Manifest Cleanup
+
+- **Extension Store Packaging & Manifest Cleanup (`extension/manifest.json`, `tools/package-extension.js`, `package.json`)**:
+  - Removed stale `src/workers/...` paths and redundant duplicate entries from `web_accessible_resources` in `extension/manifest.json`.
+  - Added `tools/package-extension.js` (`npm run package:extension`) to validate all manifest runtime paths, exclude `extension/tests/` and OS metadata, and build `dist/safeinbox-ai-extension-v1.0.0.zip` (`20.92 MB`, well under both the 128 MB Chrome Web Store / Brave limit and 50 MB Microsoft Edge Add-ons limit).
+  - Added `dist/` to `.gitignore`.
+- **Cloud Run & Docker Compose Alignment (`.github/workflows/deploy-cloud-run.yml`, `docker-compose.yml`)**:
+  - Added `SECRET_KEY=SAFEINBOX_SECRET_KEY:latest` and `APPS_SCRIPT_SECRET=SAFEINBOX_APPS_SCRIPT_SECRET:latest` to `.github/workflows/deploy-cloud-run.yml` so production Cloud Run deployments satisfy fail-closed secret enforcement.
+  - Updated `docker-compose.yml` to default `ENVIRONMENT=${ENVIRONMENT:-development}` for seamless local container startup.
+- **Validation Performed**:
+  - `npm run package:extension` built `dist/safeinbox-ai-extension-v1.0.0.zip` (`20.92 MB`) and passed manifest/limit checks.
+  - Frontend test suite (`npm test`): **130 passed, 0 failed** in 10.64s.
+  - Backend test suite (`pytest backend/tests -v`): **103 passed, 0 failed, 0 warnings** in 22.31s.
+
 ### 2026-12-03 — Pre-Deployment Internet Security Audit & Hardening
 
 - **DDoS Proxy-Spoofing & Payload Hardening (`backend/app/middleware/ddos_protection.py`)**:

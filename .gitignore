@@ -33,6 +33,7 @@ scratch/
 *.db-shm
 .neon
 *.zip
+dist/
 
 # Large vendor WASM binaries (synced automatically via npm postinstall)
 extension/vendor/*.wasm

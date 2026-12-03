@@ -8,6 +8,7 @@
     "check:email-demo": "node tools/check-email-demo.js",
     "setup:email-demo": "node tools/check-email-demo.js",
     "sync:onnx-runtime": "node tools/sync-onnx-runtime.js",
+    "package:extension": "node tools/package-extension.js",
     "postinstall": "node tools/sync-onnx-runtime.js"
   },
   "engines": {

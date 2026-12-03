@@ -26,7 +26,7 @@ services:
     restart: unless-stopped
     environment:
       - DATABASE_URL=postgresql+asyncpg://safeinbox:safeinbox_password@db:5432/safeinbox
-      - ENVIRONMENT=production
+      - ENVIRONMENT=${ENVIRONMENT:-development}
       - PORT=8080
     ports:
       # Bound strictly to TCP port 8080 only
