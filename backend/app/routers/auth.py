@@ -127,6 +127,13 @@ async def issue_token_response(
         family_id=fam_id,
         expires_at=exp_refresh
     )
+    from app.services.digest_service import ensure_user_digest_schedule
+    await ensure_user_digest_schedule(
+        db=db,
+        user_email=user.email,
+        user_id=user.id,
+        user_index_id=user_idx
+    )
     return TokenResponse(
         access_token=access_token,
         refresh_token=raw_refresh,

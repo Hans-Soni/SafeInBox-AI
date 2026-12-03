@@ -149,3 +149,108 @@ async def test_digest_send_and_preview_endpoints():
         idor_res = await client.get("/api/v1/digest/history?user_email=victim@safeinbox.ai", headers=auth_headers)
         assert idor_res.status_code == 403
 
+
+@pytest.mark.asyncio
+async def test_db_driven_15day_digest_and_schedule():
+    """
+    Verify structured DB-driven 15-day digest compilation (email_opens, url_clicks,
+    attachment_actions) and automated 15-day schedule dispatch via /dispatch-due.
+    """
+    from datetime import datetime, timedelta, timezone
+    from sqlalchemy import select
+    from app.config import settings
+    from app.database import AsyncSessionLocal
+    from app.models.activity import AttachmentActionLog, EmailOpenLog
+    from app.models.digest import UserDigestSchedule
+    from app.models.threat import UrlClickLog
+
+    test_email = "schedule.auditor@safeinbox.ai"
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # 1. Sign up user (auto-creates UserDigestSchedule)
+        signup_res = await client.post("/api/v1/auth/signup", json={
+            "email": test_email,
+            "password": "R9$kL2#mP7@vQ5!",
+            "full_name": "Schedule Auditor"
+        })
+        assert signup_res.status_code == 201, f"Signup failed: {signup_res.text}"
+        auth_headers = {"Authorization": f"Bearer {signup_res.json()['access_token']}"}
+
+        # 2. Verify GET /api/v1/digest/schedule
+        sched_res = await client.get("/api/v1/digest/schedule", headers=auth_headers)
+        assert sched_res.status_code == 200
+        sched_data = sched_res.json()
+        assert sched_data["user_email"] == test_email
+        assert sched_data["cadence_days"] == 15
+        assert sched_data["digest_enabled"] is True
+
+        # 3. Record email viewed, URL clicked, and attachment downloaded in DB
+        await client.post("/api/v1/activity/email-open", json={
+            "user_email": test_email,
+            "email_hash": "e1f2a3b4c5d67890123456789012345678901234567890123456789012345678",
+            "sender": "billing@cloud-invoice-alert.com",
+            "subject": "Quarterly Invoice Attached",
+            "risk_score": 72,
+            "risk_level": "HIGH",
+            "threat_vectors": ["URGENCY_COERCION"],
+            "url_count": 1,
+            "attachment_count": 1
+        })
+        await client.post("/api/v1/activity/url-click", json={
+            "user_email": test_email,
+            "url": "https://cloud-invoice-alert.com/pay",
+            "risk_score": 80,
+            "risk_level": "HIGH",
+            "proceeded": False
+        })
+        await client.post("/api/v1/activity/attachment-click", json={
+            "user_email": test_email,
+            "filename": "Invoice_Q4.pdf.exe",
+            "file_extension": "exe",
+            "risk_score": 95,
+            "risk_level": "CRITICAL",
+            "threat_vectors": ["DOUBLE_EXTENSION_TRAP"],
+            "action_type": "downloaded"
+        })
+
+        # 4. Make schedule due now in DB
+        async with AsyncSessionLocal() as session:
+            res = await session.execute(
+                select(UserDigestSchedule).where(UserDigestSchedule.user_email == test_email)
+            )
+            sched = res.scalar_one()
+            sched.next_due_at = datetime.now(timezone.utc) - timedelta(minutes=5)
+            await session.commit()
+
+        # 5. Unauthorized /dispatch-due rejected with 403
+        bad_cron = await client.post("/api/v1/digest/dispatch-due", headers={"X-Cron-Secret": "wrong"})
+        assert bad_cron.status_code == 403
+
+        # 6. Trigger /dispatch-due with valid secret
+        cron_secret = settings.APPS_SCRIPT_SECRET or settings.SECRET_KEY
+        due_res = await client.post("/api/v1/digest/dispatch-due", headers={"X-Cron-Secret": cron_secret})
+        assert due_res.status_code == 200
+        due_data = due_res.json()
+        assert due_data["success"] is True
+        assert due_data["due_users_found"] >= 1
+        assert due_data["dispatched_count"] >= 1
+
+        # 7. Verify SecurityDigestLog recorded emails, clicks, AND attachments, and next_due_at moved +15 days
+        hist_res = await client.get("/api/v1/digest/history", headers=auth_headers)
+        assert hist_res.status_code == 200
+        hist_items = hist_res.json()
+        assert len(hist_items) >= 1
+        assert hist_items[0]["total_emails"] >= 1
+        assert hist_items[0]["click_count"] >= 1
+        assert hist_items[0]["attachment_count"] >= 1
+
+        sched_after = await client.get("/api/v1/digest/schedule", headers=auth_headers)
+        assert sched_after.status_code == 200
+        assert sched_after.json()["last_sent_at"] is not None
+        next_due = datetime.fromisoformat(sched_after.json()["next_due_at"])
+        if next_due.tzinfo is None:
+            next_due = next_due.replace(tzinfo=timezone.utc)
+        assert next_due > datetime.now(timezone.utc) + timedelta(days=14)
+
+

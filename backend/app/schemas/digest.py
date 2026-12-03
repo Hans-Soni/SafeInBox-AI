@@ -37,6 +37,18 @@ class EmailRecordItem(BaseModel):
     clicked_urls: List[UrlClickItem] = Field(default_factory=list)
 
 
+class AttachmentActionItem(BaseModel):
+    """Audited attachment download, open, preview, or block event."""
+    filename: str
+    file_extension: str = ""
+    action_type: str = "clicked"  # "downloaded", "opened", "clicked", "previewed", "blocked"
+    risk_score: float = 0.0
+    risk_level: str = "SAFE"
+    threat_vectors: List[str] = Field(default_factory=list)
+    timestamp: Optional[Any] = None
+    is_encrypted: bool = False
+
+
 class DigestSendRequest(BaseModel):
     """Payload to dispatch 15-day security record to specific user email."""
     user_email: str = Field(..., description="Target user email address")
@@ -46,6 +58,7 @@ class DigestSendRequest(BaseModel):
     period_end: str = Field(..., description="End of 15-day time-slab window")
     records: List[EmailRecordItem] = Field(default_factory=list, description="All email threat reports in 15 days")
     url_clicks: List[UrlClickItem] = Field(default_factory=list, description="All webmail URL clicks in 15 days")
+    attachment_actions: List[AttachmentActionItem] = Field(default_factory=list, description="All attachment downloads/opens in 15 days")
     is_encrypted: bool = False
     encrypted_payload: Optional[str] = None
 
@@ -68,6 +81,7 @@ class DigestSendResponse(BaseModel):
     total_emails: int
     threats_detected: int
     total_clicks: int
+    total_attachments: int = 0
     purged_records: int = 0
     dispatch_mode: str  # "apps_script", "smtp", or "simulated_preview"
     preview_html: Optional[str] = None
@@ -80,6 +94,8 @@ class DigestPurgeResponse(BaseModel):
     purged_audits: int
     purged_clicks: int
     purged_digests: int
+    purged_email_opens: int = 0
+    purged_attachment_actions: int = 0
     total_purged: int
     retention_days: int
     cutoff_iso: str
@@ -95,7 +111,34 @@ class DigestHistoryItem(BaseModel):
     total_emails: int
     threat_count: int
     click_count: int
+    attachment_count: int = 0
     dispatch_status: str
     is_encrypted: bool = False
     encrypted_payload: Optional[str] = None
     created_at: str
+
+
+class DigestScheduleResponse(BaseModel):
+    """Per-user 15-day automated digest schedule status."""
+    user_email: str
+    user_index_id: Optional[str] = None
+    digest_enabled: bool
+    cadence_days: int
+    last_sent_at: Optional[str] = None
+    next_due_at: str
+    last_status: str
+
+
+class DigestScheduleUpdate(BaseModel):
+    """Update preferences for automated 15-day digest emails."""
+    digest_enabled: Optional[bool] = None
+    cadence_days: Optional[int] = Field(default=None, ge=1, le=90)
+
+
+class DigestBatchDispatchResponse(BaseModel):
+    """Summary of scheduled 15-day digest dispatches."""
+    success: bool
+    due_users_found: int
+    dispatched_count: int
+    failed_count: int
+    details: List[dict[str, Any]] = Field(default_factory=list)

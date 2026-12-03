@@ -1,22 +1,30 @@
 """API router for 15-day email security digest dispatch and preview."""
 
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.database import get_db
-from app.models.digest import SecurityDigestLog
+from app.models.digest import SecurityDigestLog, UserDigestSchedule
 from app.models.user import User, generate_user_index_id
 from app.services.auth_service import get_current_user
 from app.schemas.digest import (
+    DigestBatchDispatchResponse,
     DigestSendRequest,
     DigestSendResponse,
     DigestHistoryItem,
-    DigestPurgeResponse
+    DigestPurgeResponse,
+    DigestScheduleResponse,
+    DigestScheduleUpdate
 )
 from app.services.digest_service import (
+    compile_user_15_day_digest_from_db,
     dispatch_15_day_digest,
+    dispatch_all_due_15_day_digests,
+    ensure_user_digest_schedule,
     generate_digest_html,
     purge_expired_15day_history
 )
@@ -46,15 +54,20 @@ async def send_15_day_digest(
 
     success, message, dispatch_mode, preview_html, purge_info = await dispatch_15_day_digest(db, payload)
 
-    total_threats = sum(
-        1 for r in payload.records
-        if r.composite_risk >= 35 or r.risk_level in ("HIGH", "CRITICAL", "MEDIUM")
+    db_records, db_clicks, db_atts = await compile_user_15_day_digest_from_db(db, payload.user_email, days=15)
+    eff_records = payload.records or db_records
+    eff_clicks = payload.url_clicks or db_clicks
+    eff_atts = getattr(payload, "attachment_actions", None) or db_atts
+
+    total_threats = (
+        sum(1 for r in eff_records if r.composite_risk >= 35 or r.risk_level in ("HIGH", "CRITICAL", "MEDIUM"))
+        + sum(1 for a in eff_atts if a.risk_score >= 35 or a.risk_level in ("HIGH", "CRITICAL", "MEDIUM"))
     )
-    click_urls_set = set(c.url for c in payload.url_clicks)
-    for r in payload.records:
+    click_urls_set = set(c.url for c in eff_clicks)
+    for r in eff_records:
         for c in r.clicked_urls:
             click_urls_set.add(c.url)
-    total_clicks = max(len(click_urls_set), len(payload.url_clicks))
+    total_clicks = max(len(click_urls_set), len(eff_clicks))
     resolved_idx = payload.user_index_id or generate_user_index_id(payload.user_email)
 
     return DigestSendResponse(
@@ -63,9 +76,10 @@ async def send_15_day_digest(
         recipient=payload.user_email,
         user_index_id=resolved_idx,
         period=f"{payload.period_start} to {payload.period_end}",
-        total_emails=len(payload.records),
+        total_emails=len(eff_records),
         threats_detected=total_threats,
         total_clicks=total_clicks,
+        total_attachments=len(eff_atts),
         purged_records=purge_info.get("total_purged", 0),
         dispatch_mode=dispatch_mode,
         preview_html=preview_html
@@ -75,13 +89,16 @@ async def send_15_day_digest(
 @router.post("/preview", summary="Generate HTML preview of 15-day security digest")
 async def preview_15_day_digest(payload: DigestSendRequest):
     """Generate rendered HTML preview of the 15-day audit email for inspection."""
+    att_actions = getattr(payload, "attachment_actions", None) or []
     html_content = generate_digest_html(
         user_email=payload.user_email,
         user_name=payload.user_name or "SafeInbox AI User",
         period_start=payload.period_start,
         period_end=payload.period_end,
         records=payload.records,
-        url_clicks=payload.url_clicks
+        url_clicks=payload.url_clicks,
+        user_index_id=payload.user_index_id,
+        attachment_actions=att_actions
     )
     click_urls_set = set(c.url for c in payload.url_clicks)
     for r in payload.records:
@@ -94,6 +111,7 @@ async def preview_15_day_digest(payload: DigestSendRequest):
         "period": f"{payload.period_start} to {payload.period_end}",
         "total_emails": len(payload.records),
         "total_clicks": total_clicks,
+        "total_attachments": len(att_actions),
         "html": html_content
     }
 
@@ -164,6 +182,7 @@ async def get_digest_history(
             total_emails=log.total_emails,
             threat_count=log.threat_count,
             click_count=log.click_count,
+            attachment_count=getattr(log, "attachment_count", 0) or 0,
             dispatch_status=log.dispatch_status,
             is_encrypted=log.is_encrypted or False,
             encrypted_payload=log.encrypted_payload,
@@ -171,3 +190,84 @@ async def get_digest_history(
         )
         for log in logs
     ]
+
+
+@router.get("/schedule", response_model=DigestScheduleResponse, summary="Get 15-day automated digest schedule")
+async def get_digest_schedule(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """Retrieve the authenticated user's 15-day automated email digest schedule."""
+    sched = await ensure_user_digest_schedule(
+        db,
+        user_email=current_user.email,
+        user_id=current_user.id,
+        user_index_id=current_user.index_id
+    )
+    if not sched:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Could not load digest schedule.")
+    return DigestScheduleResponse(
+        user_email=sched.user_email,
+        user_index_id=sched.user_index_id,
+        digest_enabled=bool(sched.digest_enabled),
+        cadence_days=int(sched.cadence_days or 15),
+        last_sent_at=sched.last_sent_at.isoformat() if sched.last_sent_at else None,
+        next_due_at=sched.next_due_at.isoformat(),
+        last_status=sched.last_status
+    )
+
+
+@router.put("/schedule", response_model=DigestScheduleResponse, summary="Update 15-day automated digest schedule")
+async def update_digest_schedule(
+    payload: DigestScheduleUpdate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """Enable/disable or adjust the cadence of the automated 15-day digest email."""
+    sched = await ensure_user_digest_schedule(
+        db,
+        user_email=current_user.email,
+        user_id=current_user.id,
+        user_index_id=current_user.index_id
+    )
+    if not sched:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Could not load digest schedule.")
+
+    if payload.digest_enabled is not None:
+        sched.digest_enabled = payload.digest_enabled
+    if payload.cadence_days is not None:
+        sched.cadence_days = payload.cadence_days
+        base = sched.last_sent_at or datetime.now(timezone.utc)
+        sched.next_due_at = base + timedelta(days=payload.cadence_days)
+
+    await db.commit()
+    await db.refresh(sched)
+
+    return DigestScheduleResponse(
+        user_email=sched.user_email,
+        user_index_id=sched.user_index_id,
+        digest_enabled=bool(sched.digest_enabled),
+        cadence_days=int(sched.cadence_days or 15),
+        last_sent_at=sched.last_sent_at.isoformat() if sched.last_sent_at else None,
+        next_due_at=sched.next_due_at.isoformat(),
+        last_status=sched.last_status
+    )
+
+
+@router.post("/dispatch-due", response_model=DigestBatchDispatchResponse, summary="Dispatch all due 15-day digest emails")
+async def trigger_due_digests(
+    x_cron_secret: Optional[str] = Header(None, alias="X-Cron-Secret"),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Internal/scheduler endpoint (for Cloud Scheduler or cron) to automatically email
+    all users whose 15-day digest schedule is due (next_due_at <= now).
+    """
+    expected_secrets = {s for s in (settings.APPS_SCRIPT_SECRET, settings.SECRET_KEY) if s}
+    if not x_cron_secret or x_cron_secret not in expected_secrets:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Forbidden: Invalid or missing X-Cron-Secret."
+        )
+    result = await dispatch_all_due_15_day_digests(db)
+    return DigestBatchDispatchResponse(**result)

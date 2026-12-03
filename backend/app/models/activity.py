@@ -39,6 +39,7 @@ class EmailOpenLog(Base):
     subject_preview = Column(String(128), nullable=True)  # Sanitized truncated snippet or "[ENCRYPTED]"
     risk_score = Column(SmallInteger, default=0, nullable=False)  # 2 bytes, range 0..100
     risk_level = Column(String(16), default="SAFE", nullable=False)
+    threat_vectors = Column(JSON, default=list, nullable=False)  # Flagged threat tags for 15-day digest
     url_count = Column(SmallInteger, default=0, nullable=False)  # 2 bytes
     attachment_count = Column(SmallInteger, default=0, nullable=False)  # 2 bytes
     is_encrypted = Column(Boolean, default=False, nullable=False)
