@@ -41,6 +41,15 @@
 
 ## Change log
 
+### 2026-12-03 — Public Privacy Policy Endpoint (`GET /privacy`)
+
+- **Added Public Privacy Policy HTML Endpoint (`backend/app/routers/health.py`, `backend/app/main.py`)**:
+  - Implemented `GET /privacy` and `GET /privacy-policy` returning a responsive, high-contrast HTML Privacy Policy covering local-first ONNX scanning, Zero-Knowledge AES-256-GCM encryption, Community Threat Defense, 15-day rolling retention, and user controls for Chrome Web Store / Edge Add-ons compliance.
+  - Updated `SecurityTransportMiddleware` in `backend/app/main.py` to allow `style-src 'unsafe-inline'` strictly on `/privacy` and `/privacy-policy` while keeping `default-src 'none'` on all API routes.
+- **Validation Performed**:
+  - Added `test_privacy_policy_endpoints` in `backend/tests/test_api.py`.
+  - `pytest backend/tests/test_api.py -v`: **11 passed, 0 failed** in 3.86s.
+
 ### 2026-12-03 — Deployment Readiness: Store Packaging, Cloud Run Secrets & Manifest Cleanup
 
 - **Extension Store Packaging & Manifest Cleanup (`extension/manifest.json`, `tools/package-extension.js`, `package.json`)**:

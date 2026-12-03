@@ -26,6 +26,20 @@ async def test_health_endpoints():
 
 
 @pytest.mark.asyncio
+async def test_privacy_policy_endpoints():
+    """Verify public Privacy Policy HTML endpoints for Chrome Web Store and Edge Add-ons."""
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        for route in ("/privacy", "/privacy-policy"):
+            res = await client.get(route)
+            assert res.status_code == 200
+            assert "text/html" in res.headers.get("content-type", "")
+            assert "SafeInbox AI — Privacy Policy" in res.text
+            assert "15-day rolling retention" in res.text
+            assert "style-src 'unsafe-inline'" in res.headers.get("content-security-policy", "")
+
+
+@pytest.mark.asyncio
 async def test_url_scan_benign_and_caching():
     """Verify benign URL scan, DB caching on subsequent request, and audit log."""
     transport = ASGITransport(app=app)
