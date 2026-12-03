@@ -82,8 +82,15 @@ PRIVACY_POLICY_HTML = """<!DOCTYPE html>
     <p>You can use local browser scanning offline, disable cloud sync, toggle or customize your 15-day digest schedule, sign out (which immediately clears local session data and cached tokens), or trigger a purge of your stored 15-day activity history at any time via the extension Side Panel or API.</p>
 
     <div class="footer">
-      SafeInbox AI Security Team &bull; Contact: <code>security-digest@safeinbox.ai</code><br>
-      Developed by <strong>Hans Soni</strong> &bull; Portfolio: <a href="https://hans-soni.github.io/" target="_blank" rel="noopener noreferrer" style="color: #38bdf8; text-decoration: none;">https://hans-soni.github.io/</a>
+      <div>SafeInbox AI Security Team &bull; Contact: <code>security-digest@safeinbox.ai</code></div>
+      <div style="margin-top: 12px; padding-top: 12px; border-top: 1px dashed #1e293b; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+        <span>Built &amp; Maintained by</span>
+        <a href="https://hans-soni.github.io/" target="_blank" rel="noopener noreferrer" style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; background: rgba(255, 165, 134, 0.08); border: 1px solid rgba(255, 165, 134, 0.28); color: #f8fafc; text-decoration: none; font-weight: 600;">
+          <span style="width: 6px; height: 6px; border-radius: 50%; background: #FFA586;"></span>
+          <span>Hans Soni</span>
+          <span style="color: #FFA586; font-weight: 500;">hans-soni.github.io ↗</span>
+        </a>
+      </div>
     </div>
   </main>
 </body>

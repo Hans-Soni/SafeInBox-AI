@@ -1027,6 +1027,52 @@ body {
   color: var(--accent-peach);
 }
 
+.developer-credit-row {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.08);
+  font-size: 12.5px;
+  color: var(--text-subtle);
+}
+
+.developer-credit-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 165, 134, 0.08);
+  border: 1px solid rgba(255, 165, 134, 0.28);
+  color: #f8fafc;
+  text-decoration: none;
+  font-weight: 600;
+  transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+}
+
+.developer-credit-badge:hover {
+  background: rgba(255, 165, 134, 0.16);
+  border-color: var(--accent-peach);
+  transform: translateY(-1px);
+}
+
+.developer-badge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-peach);
+  box-shadow: 0 0 8px rgba(255, 165, 134, 0.75);
+}
+
+.developer-badge-url {
+  color: var(--accent-peach);
+  font-weight: 500;
+}
+
 /* Responsive */
 @media (max-width: 768px) {
   .nav-links {
