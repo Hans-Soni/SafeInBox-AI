@@ -41,6 +41,15 @@
 
 ## Change log
 
+### 2026-12-03 — Custom 404 Page (`backend/app/main.py`)
+
+- **Added Branded HTML 404 Handler (`backend/app/main.py`)**:
+  - Added `custom_http_exception_handler` for `StarletteHTTPException` returning a styled, XSS-safe 404 HTML page (`NOT_FOUND_HTML`) with links to `/` and `/privacy` for browser requests while preserving JSON `{"detail": "Not Found"}` responses for `/api/*` routes and `application/json` clients.
+  - Updated `SecurityTransportMiddleware` to permit `style-src 'unsafe-inline'` on `text/html` responses while preserving strict `default-src 'none'` on JSON API responses.
+- **Validation Performed**:
+  - Added `test_custom_404_page_and_api_json_404` in `backend/tests/test_api.py`.
+  - `pytest backend/tests/test_api.py -v`: **12 passed, 0 failed** in 4.75s.
+
 ### 2026-12-03 — Public Privacy Policy Endpoint (`GET /privacy`)
 
 - **Added Public Privacy Policy HTML Endpoint (`backend/app/routers/health.py`, `backend/app/main.py`)**:

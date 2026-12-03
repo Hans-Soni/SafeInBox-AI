@@ -3,8 +3,9 @@
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator
 from fastapi import FastAPI, Request, Response, status
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
 from app.config import settings
@@ -61,7 +62,8 @@ class SecurityTransportMiddleware(BaseHTTPMiddleware):
         # Content and Framing Defenses
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
-        if request.url.path in ("/privacy", "/privacy-policy"):
+        content_type = response.headers.get("content-type", "").lower()
+        if content_type.startswith("text/html") or request.url.path in ("/privacy", "/privacy-policy"):
             response.headers["Content-Security-Policy"] = (
                 "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none';"
             )
@@ -139,3 +141,50 @@ async def root() -> dict[str, str]:
         "status": "online",
         "docs_url": "/docs"
     }
+
+
+NOT_FOUND_HTML = """<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>404 — Page Not Found | SafeInbox AI</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #090d16; color: #e2e8f0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; padding: 24px; box-sizing: border-box; }
+    .card { max-width: 520px; width: 100%; background: #0f172a; border: 1px solid #1e293b; border-radius: 16px; padding: 36px 32px; text-align: center; box-shadow: 0 20px 45px rgba(0, 0, 0, 0.45); }
+    .code { font-size: 64px; font-weight: 800; line-height: 1; color: #FFA586; margin-bottom: 10px; letter-spacing: -2px; }
+    h1 { margin: 0 0 10px; font-size: 22px; color: #f8fafc; }
+    p { margin: 0 0 24px; font-size: 14.5px; color: #94a3b8; line-height: 1.6; }
+    .actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+    .btn { display: inline-block; padding: 10px 18px; border-radius: 8px; font-size: 13.5px; font-weight: 600; text-decoration: none; }
+    .btn-primary { background: #FFA586; color: #10152F; }
+    .btn-secondary { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="code">404</div>
+    <h1>Page Not Found</h1>
+    <p>The requested SafeInbox AI route does not exist or has been moved.</p>
+    <div class="actions">
+      <a class="btn btn-primary" href="/">Service Home</a>
+      <a class="btn btn-secondary" href="/privacy">Privacy Policy</a>
+    </div>
+  </main>
+</body>
+</html>"""
+
+
+@app.exception_handler(StarletteHTTPException)
+async def custom_http_exception_handler(request: Request, exc: StarletteHTTPException) -> Response:
+    """Serve branded 404 HTML for browser requests while preserving JSON 404s for API clients."""
+    if exc.status_code == status.HTTP_404_NOT_FOUND:
+        accept = request.headers.get("accept", "").lower()
+        is_api_path = request.url.path.startswith("/api/")
+        if not is_api_path and ("text/html" in accept or "application/json" not in accept):
+            return HTMLResponse(content=NOT_FOUND_HTML, status_code=status.HTTP_404_NOT_FOUND)
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": exc.detail},
+        headers=getattr(exc, "headers", None),
+    )

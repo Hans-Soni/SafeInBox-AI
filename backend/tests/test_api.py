@@ -40,6 +40,25 @@ async def test_privacy_policy_endpoints():
 
 
 @pytest.mark.asyncio
+async def test_custom_404_page_and_api_json_404():
+    """Verify branded HTML 404 page for browsers and JSON 404 for /api/* or JSON clients."""
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # Browser / HTML request to unknown path returns branded 404 HTML
+        html_res = await client.get("/nonexistent-page", headers={"Accept": "text/html"})
+        assert html_res.status_code == 404
+        assert "text/html" in html_res.headers.get("content-type", "")
+        assert "404" in html_res.text
+        assert "Page Not Found" in html_res.text
+
+        # API path returns JSON 404
+        api_res = await client.get("/api/v1/does-not-exist", headers={"Accept": "application/json"})
+        assert api_res.status_code == 404
+        assert "application/json" in api_res.headers.get("content-type", "")
+        assert api_res.json()["detail"] == "Not Found"
+
+
+@pytest.mark.asyncio
 async def test_url_scan_benign_and_caching():
     """Verify benign URL scan, DB caching on subsequent request, and audit log."""
     transport = ASGITransport(app=app)
