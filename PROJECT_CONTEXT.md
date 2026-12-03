@@ -41,6 +41,13 @@
 
 ## Change log
 
+### 2026-12-03 — Static Privacy Policy Docs for Store Submission (`PRIVACY_POLICY.md`, `docs/privacy.html`)
+
+- **Added Static Privacy Policy Files (`PRIVACY_POLICY.md`, `docs/privacy.html`)**:
+  - Added `PRIVACY_POLICY.md` at the repository root and `docs/privacy.html` for GitHub / GitHub Pages hosting so Chrome Web Store and Microsoft Edge Add-ons submissions have an immediately accessible public HTTPS privacy policy URL independent of backend deployment.
+- **Validation Performed**:
+  - Verified `PRIVACY_POLICY.md` and `docs/privacy.html` match `backend/app/routers/health.py` (`PRIVACY_POLICY_HTML`).
+
 ### 2026-12-03 — Custom 404 Page (`backend/app/main.py`)
 
 - **Added Branded HTML 404 Handler (`backend/app/main.py`)**:
