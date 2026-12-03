@@ -41,6 +41,16 @@
 
 ## Change log
 
+### 2026-12-03 — Repository Cleanup & Self-Contained DB Sync Tests
+
+- **Removed Unwanted & Leftover Files**:
+  - Deleted old deployment archives (`backend.zip`, `backend-deploy.zip`), stale/temporary SQLite database files (`safeinbox.db`, `test_safeinbox.db`, `backend/safeinbox.db`), one-off scratch scripts (`scratch/render_icons.py`, `scratch/update_palette.py`, `scratch/`), and legacy one-off backend scripts (`backend/tests/run_digest_check.py`, `backend/tests/sync_and_track_neon.py`, `backend/tests/upgrade_sqlite.py`, `backend/tests/verify_and_track_database.py`).
+- **Hardened `backend/tests/test_database_sync.py`**:
+  - Updated `test_database_sync.py` to create and clean up an isolated temporary SQLite database via `Base.metadata.create_all` instead of depending on a pre-existing `backend/safeinbox.db` file, and added required `NOT NULL` columns and `try/finally` connection cleanup.
+- **Validation Performed**:
+  - Frontend test suite (`npm test`): **130 passed, 0 failed** in 4.19s.
+  - Backend test suite (`pytest backend/tests -v`): **102 passed, 0 failed** in 17.37s.
+
 ### 2026-12-03 — Structured Database Schema & Automated 15-Day Activity Digest
 
 - **Database Schema & Alembic Migrations Applied to Neon Lakebase Postgres (`m3h4i5j6k7l8`)**:
