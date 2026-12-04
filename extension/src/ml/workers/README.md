@@ -1,7 +1,9 @@
 # `extension/src/ml/workers/` — URL ONNX Inference Worker
 
-## Files in This Folder
+Isolates URL neural-network inference on a dedicated Web Worker thread so page and UI rendering never block.
 
-| File | Purpose |
+## Files & Their Use
+
+| File | Use |
 | --- | --- |
-| `urlInferenceWorker.js` | Dedicated Web Worker that loads `models/url-threat.onnx` via `onnxruntime-web` and runs sub-millisecond calibrated inference on URL feature and character-ID tensors. |
+| `urlInferenceWorker.js` | Loads `extension/models/url-threat.onnx` using `onnxruntime-web`, reuses typed tensor buffers (`float32 [1,32]` + `int32 [1,128]`), applies temperature scaling calibration, and returns a calibrated phishing/malware probability. |

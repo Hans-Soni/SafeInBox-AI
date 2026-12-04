@@ -1,7 +1,9 @@
 # `extension/src/url/` — Deterministic URL Threat Parser
 
-## Files in This Folder
+Provides fast, offline, zero-network URL lexical and structural security analysis shared across the extension and ML feature pipeline.
 
-| File | Purpose |
+## Files & Their Use
+
+| File | Use |
 | --- | --- |
-| `urlThreatParser.js` | Parses and validates HTTP(S) URLs without making network requests; extracts 32-dim model features and 128-token char IDs; detects IDN homographs, typosquatting, high-entropy domains, private/alternate IPs, open redirects, SQLi/encoded injections, and inline credentials. |
+| `urlThreatParser.js` | Validates HTTP(S) URLs without making network requests; detects IDN homographs, brand lookalikes, high-entropy/DGA domains, private or alternate-encoded IPv4 hosts, open redirects, SQLi/path-traversal markers, and inline credentials; outputs 32 numerical features and 128 character IDs for `urlInferenceWorker.js`. |
