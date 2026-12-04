@@ -41,6 +41,16 @@
 
 ## Change log
 
+### 2026-12-04 — Complete Per-Folder & Master Documentation (`README.md`, `tools/package-extension.js`)
+
+- **Added Per-Folder `README.md` Files & Master `README.md` Index**:
+  - Created `README.md` across all 30 project subdirectories (`extension/*`, `backend/*`, `docs/`, `tools/*`, `.github/*`) documenting every file and subfolder purpose.
+  - Updated root `README.md` into a master reference with architecture summary, root-file guide, complete clickable folder index, quick start, and developer/contact details.
+  - Updated `tools/package-extension.js` to exclude `*.md` files inside `extension/` from the store `.zip` package.
+- **Validation Performed**:
+  - `npm test`: **130 passed, 0 failed** in 22.60s.
+  - `npm run package:extension`: built `dist/safeinbox-ai-extension-v1.0.1.zip` (`20.92 MB`, `21,938,543` bytes).
+
 ### 2026-12-04 — Full Security Cross-Check, Manifest Hardening & Repo Cleanup (`extension/manifest.json`, `backend/app/config.py`)
 
 - **Extension Manifest Least-Privilege Hardening (`extension/manifest.json`)**:

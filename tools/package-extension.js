@@ -61,7 +61,13 @@ fs.mkdirSync(stageDir, { recursive: true });
 function copyClean(src, dst) {
   const entries = fs.readdirSync(src, { withFileTypes: true });
   for (const entry of entries) {
-    if (entry.name === "tests" || entry.name === ".DS_Store" || entry.name === "Thumbs.db" || entry.name.endsWith(".zip")) {
+    if (
+      entry.name === "tests" ||
+      entry.name === ".DS_Store" ||
+      entry.name === "Thumbs.db" ||
+      entry.name.endsWith(".zip") ||
+      entry.name.endsWith(".md")
+    ) {
       continue;
     }
     const s = path.join(src, entry.name);
