@@ -41,6 +41,20 @@
 
 ## Change log
 
+### 2026-12-04 — Full Security Cross-Check, Manifest Hardening & Repo Cleanup (`extension/manifest.json`, `backend/app/config.py`)
+
+- **Extension Manifest Least-Privilege Hardening (`extension/manifest.json`)**:
+  - Removed unnecessary `web_accessible_resources` (`vendor/*`, `models/*`, `src/ml/*`, `src/ml/workers/*`, `src/url/*`, `src/utils/*`, `offscreen.html` on `<all_urls>`) because all `chrome.runtime.getURL(...)` consumers execute strictly within extension contexts, preventing arbitrary websites from fingerprinting or probing extension assets.
+  - Preserved version bump to `1.0.1` and rebuilt store package `dist/safeinbox-ai-extension-v1.0.1.zip` (`20.92 MB`).
+- **Configuration & Repository Cleanup (`backend/app/config.py`)**:
+  - Aligned default `SMTP_FROM_EMAIL` with `safeinboxai@gmail.com`.
+  - Removed untracked leftover artifacts (`extension/Extention.zip`, `extension.zip`, `test_safeinbox.db`, empty `extension/src/demo/`, stale `dist/safeinbox-ai-extension-v1.0.0.zip`).
+- **Validation Performed**:
+  - `npm audit --omit=dev`: **0 vulnerabilities**.
+  - `npm test`: **130 passed, 0 failed** in 33.48s.
+  - `.\.venv\Scripts\python.exe -m pytest backend/tests -v`: **105 passed, 0 failed** in 54.17s.
+  - `npm run package:extension`: built `dist/safeinbox-ai-extension-v1.0.1.zip` (`20.92 MB`, `21,939,682` bytes).
+
 ### 2026-12-03 — Static Privacy Policy & GitHub Pages Site (`PRIVACY_POLICY.md`, `docs/`)
 
 - **Added Static GitHub Pages Site & Privacy Policy (`PRIVACY_POLICY.md`, `docs/index.html`, `docs/privacy.html`, `docs/404.html`, `backend/app/routers/health.py`)**:

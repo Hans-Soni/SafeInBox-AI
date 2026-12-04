@@ -47,7 +47,7 @@ class Settings(BaseSettings):
     SMTP_PORT: int = 587
     SMTP_USER: str | None = None
     SMTP_PASSWORD: str | None = None
-    SMTP_FROM_EMAIL: str = "security-digest@safeinbox.ai"
+    SMTP_FROM_EMAIL: str = "safeinboxai@gmail.com"
     SMTP_FROM_NAME: str = "SafeInbox AI Threat Defense"
     SMTP_TLS: bool = True
     DIGEST_INTERVAL_DAYS: int = 15

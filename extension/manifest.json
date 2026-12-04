@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SafeInbox AI - Intelligent Email Protection & Threat Detection",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Local URL and email threat checks with optional ONNX Runtime Web models.",
   "permissions": [
     "activeTab",
@@ -14,7 +14,9 @@
     "clipboardWrite",
     "alarms"
   ],
-  "host_permissions": ["<all_urls>"],
+  "host_permissions": [
+    "<all_urls>"
+  ],
   "action": {
     "default_title": "SafeInbox AI Threat Inspector",
     "default_icon": {
@@ -39,7 +41,9 @@
   },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
+      "matches": [
+        "<all_urls>"
+      ],
       "js": [
         "src/url/urlThreatParser.js",
         "src/content/urlLinkScanner.js"
@@ -66,22 +70,10 @@
         "src/utils/activityTracker.js",
         "src/content/contentScript.js"
       ],
-      "css": ["src/content/webmailScanner.css"],
-      "run_at": "document_idle"
-    }
-  ],
-  "web_accessible_resources": [
-    {
-      "resources": [
-        "vendor/*",
-        "models/*",
-        "src/ml/*",
-        "src/ml/workers/*",
-        "src/url/*",
-        "src/utils/*",
-        "offscreen.html"
+      "css": [
+        "src/content/webmailScanner.css"
       ],
-      "matches": ["<all_urls>"]
+      "run_at": "document_idle"
     }
   ]
 }
