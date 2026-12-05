@@ -12,3 +12,4 @@ Contains technical architecture docs and static HTML pages published via GitHub 
 | `email-text-engine.md` | Architecture, feature rules, and ONNX/WordPiece contract for the email text threat engine. |
 | `extension-guide.md` | User & developer guide for installing, testing, and using the browser extension. |
 | `url-threat-engine.md` | Architecture, feature engineering, and ONNX tensor contract for the URL threat engine. |
+| `TEST_VERIFICATION_REPORT.md` | Formal test verification report (235 automated tests + smoke checks) formatted for research paper attachment. |

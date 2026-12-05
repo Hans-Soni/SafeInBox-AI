@@ -41,6 +41,15 @@
 
 ## Change log
 
+### 2026-12-05 — Research Paper Test Verification Report (`docs/TEST_VERIFICATION_REPORT.md`)
+
+- **Generated Formal Test & Verification Report (`docs/TEST_VERIFICATION_REPORT.md`, `docs/README.md`)**:
+  - Compiled a publication-ready verification report documenting methodology, isolation, suite-by-suite coverage, and reproducibility commands for attachment to the user's research paper.
+- **Validation Performed**:
+  - `npm test`: **130 passed, 0 failed, 0 skipped** in 21.17s (19 suites).
+  - `npm run check:email-demo`: **2/2 synthetic fixtures matched** (`CRITICAL 100/100`, `LOW 0/100`).
+  - `.\.venv\Scripts\python.exe -m pytest backend/tests -v`: **105 passed, 0 failed, 0 skipped** in 23.30s (19 suites).
+
 ### 2026-12-04 — Complete Per-Folder & Master Documentation (`README.md`, `tools/package-extension.js`)
 
 - **Added Per-Folder `README.md` Files & Master `README.md` Index**:
