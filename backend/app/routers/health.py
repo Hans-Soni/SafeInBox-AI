@@ -53,7 +53,7 @@ PRIVACY_POLICY_HTML = """<!DOCTYPE html>
 <body>
   <main class="wrap">
     <h1>SafeInbox AI — Privacy Policy</h1>
-    <div class="meta">Effective Date: December 3, 2026 &bull; Version 1.0.0 &bull; Architecture: Local-First &amp; Zero-Knowledge Cloud Sync</div>
+    <div class="meta">Effective Date: December 3, 2026 &bull; Version 1.0.1 &bull; Architecture: Local-First &amp; Zero-Knowledge Cloud Sync</div>
 
     <h2>1. Overview &amp; Core Privacy Commitment</h2>
     <p>SafeInbox AI is a browser security extension designed to detect phishing links, deceptive emails, QR-code phishing (quishing), and suspicious attachment traps. All core threat detection runs locally inside your browser using bundled ONNX Runtime Web neural networks and deterministic heuristics.</p>

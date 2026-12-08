@@ -41,6 +41,20 @@
 
 ## Change log
 
+### 2026-12-08 — v1.0.1 Final Cross-Check, Version Alignment & Security Verification (`extension/`, `docs/`, `backend/`)
+
+- **Version Alignment & Link Hardening**:
+  - Aligned displayed product versions to `v1.0.1` across `extension/sidepanel.html`, `extension/welcome.html`, `extension/terms.html`, `docs/index.html`, `docs/privacy.html`, `backend/app/routers/health.py`, and `backend/app/config.py` (matching `extension/manifest.json` `1.0.1`, while preserving legal `Terms v1.0.0`).
+  - Added `rel="noopener noreferrer"` to all remaining `target="_blank"` links in `extension/sidepanel.html` and `extension/welcome.html`.
+- **Full Audit & Verification**:
+  - Verified zero leaked secrets, API keys, or DB credentials across tracked files.
+  - Verified 100% of buttons and forms in `sidepanel.html`, `welcome.html`, and `terms.html` are wired in their JS controllers.
+  - `npm audit --omit=dev`: **0 vulnerabilities**.
+  - `npm test`: **130 passed, 0 failed**.
+  - `npm run check:email-demo`: **PASS** (`2/2` synthetic fixtures matched).
+  - `.\.venv\Scripts\python.exe -m pytest backend/tests -v`: **107 passed, 0 failed** in 39.29s.
+  - `npm run package:extension`: built `dist/safeinbox-ai-extension-v1.0.1.zip` (`20.92 MB`, `21,940,621` bytes).
+
 ### 2026-12-08 — OTP Resend Replacement, Timezone Fix & Auth Speedups (`backend/app/routers/auth.py`, `backend/app/services/otp_service.py`, `extension/src/ui/`)
 
 - **Atomic OTP Replacement & Timezone Fix (`backend/app/routers/auth.py`)**:

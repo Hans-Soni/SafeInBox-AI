@@ -8,7 +8,7 @@ class Settings(BaseSettings):
     """Application settings with environment variable support."""
 
     PROJECT_NAME: str = "SafeInbox AI Cloud Intelligence API"
-    VERSION: str = "1.0.0"
+    VERSION: str = "1.0.1"
     ENVIRONMENT: str = "development"
 
     # Database: Default to asynchronous SQLite for local/testing, or PostgreSQL on Cloud
