@@ -33,6 +33,7 @@ from app.services.auth_service import (
     create_refresh_token,
     decode_access_token,
     dummy_verify_password,
+    enforce_rate_limit,
     get_current_user,
     hash_password,
     is_password_in_history,
@@ -217,6 +218,13 @@ async def sign_up(
             headers={"Retry-After": str(rem)}
         )
     auth_limiter.record_attempt(f"signup_ip:{ip}")
+    enforce_rate_limit(
+        f"signup_email:{payload.email}",
+        max_attempts=5,
+        window_seconds=300,
+        lockout_seconds=300,
+        detail_prefix="Too many registration attempts for this email",
+    )
 
     # Enforce: 1 email ID = 1 account (no duplicate accounts allowed across any device)
     # Parameterized query via SQLAlchemy 2.0 ORM - immune to SQL injection
@@ -544,6 +552,21 @@ async def verify_signup_otp(
     ip = get_client_ip(request)
     ua = request.headers.get("User-Agent")
     now = utcnow()
+
+    enforce_rate_limit(
+        f"verify_signup_otp_ip:{ip}",
+        max_attempts=15,
+        window_seconds=60,
+        lockout_seconds=180,
+        detail_prefix="Too many OTP verification attempts",
+    )
+    enforce_rate_limit(
+        f"verify_signup_otp_email:{payload.email}",
+        max_attempts=5,
+        window_seconds=60,
+        lockout_seconds=180,
+        detail_prefix="Too many OTP verification attempts for this email",
+    )
 
     # Query pending verification record
     otp_query = await db.execute(select(EmailOTPVerification).where(EmailOTPVerification.email == payload.email))
@@ -877,6 +900,21 @@ async def verify_signin_otp(
     ua = request.headers.get("User-Agent")
     now = utcnow()
 
+    enforce_rate_limit(
+        f"verify_signin_otp_ip:{ip}",
+        max_attempts=15,
+        window_seconds=60,
+        lockout_seconds=180,
+        detail_prefix="Too many sign-in OTP verification attempts",
+    )
+    enforce_rate_limit(
+        f"verify_signin_otp_email:{payload.email}",
+        max_attempts=5,
+        window_seconds=60,
+        lockout_seconds=180,
+        detail_prefix="Too many sign-in OTP verification attempts for this email",
+    )
+
     otp_query = await db.execute(select(EmailOTPVerification).where(EmailOTPVerification.email == payload.email))
     otp_record = otp_query.scalar_one_or_none()
 
@@ -1187,6 +1225,21 @@ async def request_password_change_otp(
     ip = get_client_ip(request)
     ua = request.headers.get("User-Agent")
 
+    enforce_rate_limit(
+        f"pwd_change_ip:{ip}",
+        max_attempts=15,
+        window_seconds=300,
+        lockout_seconds=300,
+        detail_prefix="Too many password change requests",
+    )
+    enforce_rate_limit(
+        f"pwd_change_user:{current_user.email}",
+        max_attempts=5,
+        window_seconds=300,
+        lockout_seconds=300,
+        detail_prefix="Too many password change requests for this account",
+    )
+
     # 1. Verify current password
     if not verify_password(payload.current_password, current_user.hashed_password):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is incorrect.")
@@ -1280,6 +1333,21 @@ async def verify_password_change_otp(
     ua = request.headers.get("User-Agent")
     now = utcnow()
 
+    enforce_rate_limit(
+        f"pwd_verify_otp_ip:{ip}",
+        max_attempts=15,
+        window_seconds=300,
+        lockout_seconds=300,
+        detail_prefix="Too many password OTP verification attempts",
+    )
+    enforce_rate_limit(
+        f"pwd_verify_otp_email:{payload.email}",
+        max_attempts=5,
+        window_seconds=300,
+        lockout_seconds=300,
+        detail_prefix="Too many password OTP verification attempts for this account",
+    )
+
     otp_query = await db.execute(select(EmailOTPVerification).where(EmailOTPVerification.email == payload.email))
     otp_record = otp_query.scalar_one_or_none()
 
@@ -1369,6 +1437,21 @@ async def change_password(
     """
     ip = get_client_ip(request)
     ua = request.headers.get("User-Agent")
+
+    enforce_rate_limit(
+        f"pwd_change_ip:{ip}",
+        max_attempts=15,
+        window_seconds=300,
+        lockout_seconds=300,
+        detail_prefix="Too many password change attempts",
+    )
+    enforce_rate_limit(
+        f"pwd_change_user:{current_user.email}",
+        max_attempts=5,
+        window_seconds=300,
+        lockout_seconds=300,
+        detail_prefix="Too many password change attempts for this account",
+    )
 
     # 1. Verify current password
     if not verify_password(payload.current_password, current_user.hashed_password):
@@ -1575,6 +1658,13 @@ async def sign_out(
     """Explicitly invalidate and revoke the client's Bearer access token and all refresh tokens."""
     ip = get_client_ip(request)
     ua = request.headers.get("User-Agent")
+    enforce_rate_limit(
+        f"signout_ip:{ip}",
+        max_attempts=20,
+        window_seconds=60,
+        lockout_seconds=120,
+        detail_prefix="Too many logout requests",
+    )
     auth_hdr = request.headers.get("authorization", "")
     revoked = False
     if auth_hdr.lower().startswith("bearer "):
@@ -1617,6 +1707,13 @@ async def submit_terms_consent(
 
     ip = get_client_ip(request)
     ua = request.headers.get("User-Agent")
+    enforce_rate_limit(
+        f"terms_ip:{ip}",
+        max_attempts=30,
+        window_seconds=60,
+        lockout_seconds=120,
+        detail_prefix="Too many consent submission requests",
+    )
     consent_record = await record_terms_consent(
         db=db,
         email=payload.email,

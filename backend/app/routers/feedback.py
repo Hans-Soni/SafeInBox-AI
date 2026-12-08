@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 import hashlib
 from typing import Literal
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,7 +11,7 @@ from app.database import get_db
 from app.models.threat import FeedbackRecord
 from app.models.user import User
 from app.schemas.feedback import DatasetSplitResponse, FeedbackItem, FeedbackRequest, FeedbackResponse
-from app.services.auth_service import get_current_user
+from app.services.auth_service import enforce_rate_limit, get_current_user
 from app.services.community_service import record_community_feedback
 from app.services.dataset_manager import assert_zero_leakage, split_dataset
 
@@ -26,9 +26,18 @@ def sha256_hash(text: str) -> str:
 @router.post("/feedback", response_model=FeedbackResponse, status_code=status.HTTP_201_CREATED)
 async def submit_feedback(
     payload: FeedbackRequest,
+    request: Request,
     db: AsyncSession = Depends(get_db)
 ) -> FeedbackResponse:
     """Store labeled user assessment for future model dataset training and update O(1) community threat signals."""
+    ip = request.client.host if request.client else "unknown"
+    enforce_rate_limit(
+        f"feedback_ip:{ip}",
+        max_attempts=30,
+        window_seconds=60,
+        lockout_seconds=180,
+        detail_prefix="Too many feedback submissions",
+    )
     target_clean = payload.target.strip()
     target_hash = sha256_hash(target_clean)
 

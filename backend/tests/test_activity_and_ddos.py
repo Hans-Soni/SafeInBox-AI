@@ -315,3 +315,50 @@ async def test_15day_rolling_purge():
         # Verify 15-day email digest shares only the last 15 days (2d record included, 20d excluded)
         digest_records, _, _ = await compile_user_15_day_digest_from_db(session, test_email, days=15)
         assert len(digest_records) == 1
+
+
+@pytest.mark.asyncio
+async def test_endpoint_rate_limits_login_signup_logout_and_sensitive_routes():
+    """Verify HTTP 429 rate limiting triggers on signup, signin OTP, logout, digest send, and feedback."""
+    from app.services.auth_service import auth_limiter
+
+    auth_limiter.reset()
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            # 1. Logout (/api/v1/auth/signout) rate limit: 20/60s -> 21st returns 429
+            for _ in range(20):
+                res = await client.post("/api/v1/auth/signout")
+                assert res.status_code == 200
+            res_logout_429 = await client.post("/api/v1/auth/signout")
+            assert res_logout_429.status_code == 429
+            assert "Retry-After" in res_logout_429.headers
+
+            # 2. Signin OTP verify (/api/v1/auth/signin/verify-otp) per-email rate limit: 5/60s -> 6th returns 429
+            for _ in range(5):
+                res = await client.post("/api/v1/auth/signin/verify-otp", json={"email": "otp_rl@example.com", "otp": "123456"})
+                assert res.status_code in (400, 404)
+            res_otp_429 = await client.post("/api/v1/auth/signin/verify-otp", json={"email": "otp_rl@example.com", "otp": "123456"})
+            assert res_otp_429.status_code == 429
+
+            # 3. Digest send (/api/v1/digest/send) per-user rate limit: 5/300s -> 6th returns 429
+            digest_payload = {
+                "user_email": "digest_rl@example.com",
+                "period_start": "2026-11-23",
+                "period_end": "2026-12-08",
+                "records": [],
+                "url_clicks": []
+            }
+            for _ in range(5):
+                res = await client.post("/api/v1/digest/send", json=digest_payload)
+                assert res.status_code == 200
+            res_digest_429 = await client.post("/api/v1/digest/send", json=digest_payload)
+            assert res_digest_429.status_code == 429
+
+            # 4. Feedback (/api/v1/feedback) IP rate limit: 30/60s -> 31st returns 429
+            for i in range(30):
+                res = await client.post("/api/v1/feedback", json={"target": f"https://example{i}.com", "target_type": "URL", "is_safe": True})
+                assert res.status_code == 201
+            res_fb_429 = await client.post("/api/v1/feedback", json={"target": "https://example-over.com", "target_type": "URL", "is_safe": True})
+            assert res_fb_429.status_code == 429
+    finally:
+        auth_limiter.reset()

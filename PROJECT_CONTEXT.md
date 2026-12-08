@@ -41,6 +41,16 @@
 
 ## Change log
 
+### 2026-12-08 — Endpoint Rate Limiting Hardening (`backend/app/services/auth_service.py`, `backend/app/routers/`, `backend/app/middleware/ddos_protection.py`)
+
+- **Added Endpoint-Specific Sliding-Window Rate Limits (`enforce_rate_limit`)**:
+  - Added reusable `enforce_rate_limit(...)` helper in `backend/app/services/auth_service.py` returning HTTP `429 Too Many Requests` with `Retry-After` headers.
+  - Enforced per-IP and per-email/user rate limits across signup (`signup_email`), signup/signin OTP verification (`verify_signup_otp_*`, `verify_signin_otp_*`), logout (`/signout` / `/logout`: `signout_ip`), password rotation (`/password/request-otp`, `/password/verify-otp`, `/password/change`), Terms consent submission (`terms_ip`), 15-day digest dispatch/purge (`/api/v1/digest/send`, `/api/v1/digest/purge`), and feedback ingestion (`POST /api/v1/feedback`).
+  - Added dedicated middleware rate tiers for `/api/v1/digest/` (20/60s) and `/api/v1/feedback` (30/60s) in `DDoSRateLimiter._get_limit_for_path` (`backend/app/middleware/ddos_protection.py`).
+- **Validation Performed**:
+  - Added `test_endpoint_rate_limits_login_signup_logout_and_sensitive_routes` in `backend/tests/test_activity_and_ddos.py`.
+  - `.\.venv\Scripts\python.exe -m pytest backend/tests -v`: **106 passed, 0 failed** in 22.89s.
+
 ### 2026-12-08 — 30-Day Data Retention & 15-Day Email Digest Window (`backend/`, `extension/`, `PRIVACY_POLICY.md`, `docs/privacy.html`)
 
 - **30-Day Data Retention (`backend/app/config.py`, `backend/app/services/digest_service.py`, `backend/app/routers/digest.py`, `extension/src/background/serviceWorker.js`, `extension/src/ui/sidepanelController.js`)**:

@@ -103,6 +103,31 @@ class AuthRateLimiter:
 auth_limiter = AuthRateLimiter()
 
 
+def enforce_rate_limit(
+    key: str,
+    max_attempts: int = 10,
+    window_seconds: int = 60,
+    lockout_seconds: int = 180,
+    detail_prefix: str = "Too many requests",
+    record: bool = True,
+) -> None:
+    """Check and optionally record a sliding-window rate limit, raising HTTP 429 on breach."""
+    is_limited, rem = auth_limiter.is_rate_limited(
+        key,
+        max_attempts=max_attempts,
+        window_seconds=window_seconds,
+        lockout_seconds=lockout_seconds,
+    )
+    if is_limited:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"{detail_prefix}. Please wait {rem} seconds before trying again.",
+            headers={"Retry-After": str(rem)},
+        )
+    if record:
+        auth_limiter.record_attempt(key)
+
+
 def hash_password(password: str) -> str:
     """Hash password using scrypt with a cryptographic salt."""
     salt = secrets.token_hex(16)

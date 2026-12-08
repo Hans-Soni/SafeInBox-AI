@@ -33,12 +33,18 @@ class DDoSRateLimiter:
         """
         Return (max_requests, window_seconds) based on endpoint sensitivity.
         - Auth: 30 requests / 60 seconds
+        - Digest: 20 requests / 60 seconds
+        - Feedback: 30 requests / 60 seconds
         - Scans: 90 requests / 60 seconds
         - Activity ingestion: 300 requests / 60 seconds (generous for offline batch flush)
         - General: 180 requests / 60 seconds
         """
         low = path.lower()
         if "/api/v1/auth/" in low:
+            return 30, 60
+        if "/api/v1/digest/" in low:
+            return 20, 60
+        if "/api/v1/feedback" in low:
             return 30, 60
         if "/api/v1/scan/" in low:
             return 90, 60

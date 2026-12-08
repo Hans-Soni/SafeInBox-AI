@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta, timezone
 import hmac
 from typing import List, Optional
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,7 +11,7 @@ from app.config import settings
 from app.database import get_db
 from app.models.digest import SecurityDigestLog, UserDigestSchedule
 from app.models.user import User, generate_user_index_id
-from app.services.auth_service import get_current_user
+from app.services.auth_service import enforce_rate_limit, get_current_user
 from app.schemas.digest import (
     DigestBatchDispatchResponse,
     DigestSendRequest,
@@ -36,6 +36,7 @@ router = APIRouter(prefix="/api/v1/digest", tags=["Security Digest"])
 @router.post("/send", response_model=DigestSendResponse, summary="Dispatch 15-day security record to user email")
 async def send_15_day_digest(
     payload: DigestSendRequest,
+    request: Request,
     db: AsyncSession = Depends(get_db)
 ):
     """
@@ -52,6 +53,22 @@ async def send_15_day_digest(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Valid user email is required for 15-day digest delivery."
         )
+    ip = request.client.host if request.client else "unknown"
+    clean_email = payload.user_email.strip().lower()
+    enforce_rate_limit(
+        f"digest_send_ip:{ip}",
+        max_attempts=15,
+        window_seconds=300,
+        lockout_seconds=300,
+        detail_prefix="Too many digest dispatch requests",
+    )
+    enforce_rate_limit(
+        f"digest_send_user:{clean_email}",
+        max_attempts=5,
+        window_seconds=300,
+        lockout_seconds=300,
+        detail_prefix="Too many digest dispatch requests for this account",
+    )
 
     success, message, dispatch_mode, preview_html, purge_info = await dispatch_15_day_digest(db, payload)
 
@@ -119,6 +136,7 @@ async def preview_15_day_digest(payload: DigestSendRequest):
 
 @router.post("/purge", response_model=DigestPurgeResponse, summary="Purge email history and URL clicks older than 30 days")
 async def purge_expired_history(
+    request: Request,
     user_email: Optional[str] = None,
     days: int = 30,
     current_user: User = Depends(get_current_user),
@@ -134,6 +152,21 @@ async def purge_expired_history(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Forbidden: Cannot purge history of another user."
         )
+    ip = request.client.host if request.client else "unknown"
+    enforce_rate_limit(
+        f"digest_purge_user:{target_email}",
+        max_attempts=5,
+        window_seconds=300,
+        lockout_seconds=300,
+        detail_prefix="Too many history purge requests",
+    )
+    enforce_rate_limit(
+        f"digest_purge_ip:{ip}",
+        max_attempts=15,
+        window_seconds=300,
+        lockout_seconds=300,
+        detail_prefix="Too many history purge requests",
+    )
     result = await purge_expired_15day_history(db, user_email=target_email, days=days)
     return DigestPurgeResponse(
         success=True,
