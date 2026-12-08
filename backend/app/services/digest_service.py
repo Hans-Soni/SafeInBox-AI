@@ -398,12 +398,12 @@ def send_smtp_email(to_email: str, subject: str, html_content: str) -> None:
 async def purge_expired_15day_history(
     db: AsyncSession,
     user_email: Optional[str] = None,
-    days: int = 15
+    days: int = 30
 ) -> Dict[str, Any]:
     """
-    Enforce the 15-day retention lifecycle policy:
-    Permanently delete scan audit logs, URL clicks, and past digest logs
-    older than 15 days from Neon PostgreSQL / SQLite.
+    Enforce the 30-day retention lifecycle policy:
+    Permanently delete scan audit logs, URL clicks, email opens, attachment actions,
+    and past digest logs older than 30 days from Neon PostgreSQL / SQLite.
     """
     cutoff = datetime.now(timezone.utc) - timedelta(days=days)
 
@@ -757,10 +757,10 @@ async def dispatch_15_day_digest(
     except Exception as db_err:
         logger.warning("Could not persist SecurityDigestLog / UserDigestSchedule to database: %s", db_err)
 
-    # 2. Automatically purge expired records older than 15 days from database
-    purge_info = await purge_expired_15day_history(db, user_email=request.user_email, days=15)
+    # 2. Automatically purge expired records older than 30 days from database
+    purge_info = await purge_expired_15day_history(db, user_email=request.user_email, days=30)
     if purge_info.get("total_purged", 0) > 0:
-        note += f" | Database: purged {purge_info['total_purged']} expired history records older than 15 days."
+        note += f" | Database: purged {purge_info['total_purged']} expired history records older than 30 days."
 
     return True, note, dispatch_mode, html_report, purge_info
 

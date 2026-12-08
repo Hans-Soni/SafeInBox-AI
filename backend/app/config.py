@@ -51,6 +51,7 @@ class Settings(BaseSettings):
     SMTP_FROM_NAME: str = "SafeInbox AI Threat Defense"
     SMTP_TLS: bool = True
     DIGEST_INTERVAL_DAYS: int = 15
+    DATA_RETENTION_DAYS: int = 30
 
     model_config = SettingsConfigDict(
         env_file=(".env", "backend/.env"),

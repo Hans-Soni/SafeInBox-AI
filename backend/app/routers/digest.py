@@ -45,7 +45,7 @@ async def send_15_day_digest(
     - Time-slab records
     - ML threat scores and vectors
     - Complete 15-day URL click history
-    - Automatically purges database records older than 15 days
+    - Automatically purges database records older than 30 days
     """
     if not payload.user_email:
         raise HTTPException(
@@ -117,16 +117,16 @@ async def preview_15_day_digest(payload: DigestSendRequest):
     }
 
 
-@router.post("/purge", response_model=DigestPurgeResponse, summary="Purge email history and URL clicks older than 15 days")
+@router.post("/purge", response_model=DigestPurgeResponse, summary="Purge email history and URL clicks older than 30 days")
 async def purge_expired_history(
     user_email: Optional[str] = None,
-    days: int = 15,
+    days: int = 30,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
     """
-    Clear all email scan logs, URL clicks, and past digest logs older than 15 days
-    from the database for the authenticated user to enforce the 15-day rolling retention limit.
+    Clear all email scan logs, URL clicks, and past digest logs older than 30 days
+    from the database for the authenticated user to enforce the 30-day rolling retention limit.
     """
     target_email = current_user.email.strip().lower()
     if user_email and user_email.strip().lower() != target_email:

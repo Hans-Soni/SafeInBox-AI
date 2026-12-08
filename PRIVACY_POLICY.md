@@ -22,9 +22,9 @@ SafeInbox AI is a browser security extension designed to detect phishing links, 
 - **Zero-Knowledge Activity Logs:** When cloud synchronization is enabled, sensitive metadata (such as email subjects, sender addresses, URLs, and attachment filenames) is encrypted client-side using **AES-256-GCM** before leaving your browser.
 - **Community Threat Defense:** Crowd-sourced threat consensus uses irreversible SHA-256 and Locality-Sensitive Hashing (LSH) fingerprints containing zero personal identity or raw message text.
 
-## 4. 15-Day Rolling Retention & Security Digest
+## 4. 30-Day Rolling Retention & 15-Day Security Digest
 
-Activity logs (emails viewed, URLs clicked, and attachment actions) and 15-day Security Audit Digest logs are subject to an automated **15-day rolling retention policy**. Records older than 15 days are permanently purged from our database.
+Activity logs (emails viewed, URLs clicked, and attachment actions) and Security Audit Digest logs are saved for an automated **30-day rolling retention period**, after which records older than 30 days are permanently purged from our database. Every 15 days, your scheduled Security Digest email compiles and shares activity from the **last 15 days**.
 
 ## 5. Data Sharing & Third Parties
 

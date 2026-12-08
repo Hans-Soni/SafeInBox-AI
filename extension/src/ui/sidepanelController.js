@@ -1511,7 +1511,7 @@ function initDigestPanel() {
             const mode = res.dispatch_mode === "apps_script" ? "Sent to your email via Google Apps Script" :
               res.dispatch_mode === "smtp" ? "Sent to your email via SMTP" :
                 "Autonomous Digest Compiled";
-            const purgeNote = res.purged_records ? ` (Purged ${res.purged_records} expired >15d records)` : "";
+            const purgeNote = res.purged_records ? ` (Purged ${res.purged_records} expired >30d records)` : "";
             el.digestStatusMsg.textContent = `✓ ${mode} (${res.total_emails || 0} emails, ${res.total_clicks || 0} URL clicks)${purgeNote}. Next dispatch in 15 days.`;
           }
           refreshDigestPanel();

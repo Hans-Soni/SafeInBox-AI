@@ -243,42 +243,75 @@ async def test_ddos_spoofed_xff_loopback_cannot_bypass():
 
 @pytest.mark.asyncio
 async def test_15day_rolling_purge():
-    """Verify 15-day TTL purge removes old records while retaining recent records."""
+    """Verify 30-day retention keeps <=30d records, purges >30d records, and 15-day digest shares only last 15 days."""
+    import uuid
+    from app.services.digest_service import compile_user_15_day_digest_from_db
+
+    test_email = f"test_ttl_{uuid.uuid4().hex[:8]}@example.com"
     async with AsyncSessionLocal() as session:
-        # Insert an expired record (> 15 days ago)
-        old_time = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=16)
+        # Insert an expired record (> 30 days ago)
+        old_time = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=35)
         expired_record = EmailOpenLog(
-            user_email="test_ttl@example.com",
+            user_email=test_email,
             email_hash="expired_hash_12345678901234567890123456789012345678901234567890123456",
             opened_at=old_time,
             risk_score=50,
             risk_level="MEDIUM"
         )
+        # Insert a 20-day-old record (within 30-day retention, outside 15-day email digest)
+        mid_time = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=20)
+        mid_record = EmailOpenLog(
+            user_email=test_email,
+            email_hash="mid_hash_123456789012345678901234567890123456789012345678901234567890",
+            opened_at=mid_time,
+            risk_score=40,
+            risk_level="MEDIUM"
+        )
         # Insert a recent record (< 15 days ago)
         recent_time = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=2)
         recent_record = EmailOpenLog(
-            user_email="test_ttl@example.com",
+            user_email=test_email,
             email_hash="recent_hash_123456789012345678901234567890123456789012345678901234567",
             opened_at=recent_time,
             risk_score=20,
             risk_level="SAFE"
         )
         session.add(expired_record)
+        session.add(mid_record)
         session.add(recent_record)
         await session.commit()
 
-        # Run 15-day purge
-        purged_counts = await purge_expired_15day_history(session)
+        # Run 30-day retention purge
+        purged_counts = await purge_expired_15day_history(session, user_email=test_email)
         assert isinstance(purged_counts, dict)
+        assert purged_counts["retention_days"] == 30
         assert purged_counts["purged_email_opens"] >= 1
 
-        # Verify expired was deleted and recent remains
+        # Verify >30d was deleted, while both 20d and 2d records remain saved
         res_expired = await session.execute(
-            select(EmailOpenLog).where(EmailOpenLog.email_hash == "expired_hash_12345678901234567890123456789012345678901234567890123456")
+            select(EmailOpenLog).where(
+                (EmailOpenLog.user_email == test_email) &
+                (EmailOpenLog.email_hash == "expired_hash_12345678901234567890123456789012345678901234567890123456")
+            )
         )
         assert res_expired.scalars().first() is None
 
+        res_mid = await session.execute(
+            select(EmailOpenLog).where(
+                (EmailOpenLog.user_email == test_email) &
+                (EmailOpenLog.email_hash == "mid_hash_123456789012345678901234567890123456789012345678901234567890")
+            )
+        )
+        assert res_mid.scalars().first() is not None
+
         res_recent = await session.execute(
-            select(EmailOpenLog).where(EmailOpenLog.email_hash == "recent_hash_123456789012345678901234567890123456789012345678901234567")
+            select(EmailOpenLog).where(
+                (EmailOpenLog.user_email == test_email) &
+                (EmailOpenLog.email_hash == "recent_hash_123456789012345678901234567890123456789012345678901234567")
+            )
         )
         assert res_recent.scalars().first() is not None
+
+        # Verify 15-day email digest shares only the last 15 days (2d record included, 20d excluded)
+        digest_records, _, _ = await compile_user_15_day_digest_from_db(session, test_email, days=15)
+        assert len(digest_records) == 1

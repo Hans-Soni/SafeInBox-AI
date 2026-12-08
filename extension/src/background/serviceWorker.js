@@ -23,7 +23,8 @@ const SUPPORTED_WEBMAIL_HOSTS = new Set([
   "mail.yahoo.com"
 ]);
 const DIGEST_ALARM_NAME = "safeinbox_15day_digest_check";
-const DIGEST_INTERVAL_MS = 15 * 24 * 60 * 60 * 1000; // 15 days in milliseconds
+const DIGEST_INTERVAL_MS = 15 * 24 * 60 * 60 * 1000; // 15 days in milliseconds (email sharing window)
+const DATA_RETENTION_MS = 30 * 24 * 60 * 60 * 1000; // 30 days in milliseconds (data retention window)
 const DIGEST_RECORDS_KEY = "safeinbox_15day_email_records";
 const DIGEST_LAST_SENT_KEY = "safeinbox_15day_last_dispatch";
 const DIGEST_HISTORY_KEY = "safeinbox_15day_history";
@@ -1586,7 +1587,7 @@ function generateLocalDigestHtml(userEmail, userName, periodStart, periodEnd, re
               <p style="margin:0 0 4px 0;">SafeInbox AI &bull; Autonomous Client-Side Threat Intelligence</p>
               <p style="margin:0 0 4px 0;">This scheduled report is automatically generated every 15 days for your account. Confidential &amp; Encrypted.</p>
               <p style="margin:4px 0 0 0;color:#94a3b8;font-size:11px;">
-                ⏳ <strong>15-Day Privacy Lifecycle:</strong> Scanned email audit records and URL click history are retained for 15 days, after which they are permanently cleared from our database.
+                ⏳ <strong>30-Day Retention &amp; 15-Day Digest:</strong> All user activity records and URL click history are saved for 30 days, while each scheduled email digest shares the last 15 days.
               </p>
             </td>
           </tr>
@@ -1829,18 +1830,22 @@ async function dispatch15DayDigestNow({ force = false, targetEmail = null, isAut
     );
   }
 
-  // 15-Day Local Storage Retention Purge: remove records and clicks older than 15 days from local storage
-  const cutoff = Date.now() - DIGEST_INTERVAL_MS;
-  const prunedRecords = data.records.filter(r => (r.timestamp || Date.now()) >= cutoff);
-  const prunedClicks = (data.urlClicks || []).filter(c => {
-    const ts = typeof c.timestamp === "number" ? c.timestamp : Date.parse(c.timestamp);
-    return isNaN(ts) || ts >= cutoff;
-  });
+  // 30-Day Local Storage Retention Purge: save all data for 30 days and remove only records/clicks older than 30 days
+  const retentionCutoff = Date.now() - DATA_RETENTION_MS;
 
-  // Update last sent time and dispatch history
+  // Update last sent time and dispatch history while preserving days 1..30 locally
   await new Promise(r => {
-    chrome.storage.local.get([DIGEST_HISTORY_KEY], (histRes) => {
+    chrome.storage.local.get([DIGEST_HISTORY_KEY, DIGEST_RECORDS_KEY, "webmail_url_clicks"], (histRes) => {
       const history = Array.isArray(histRes && histRes[DIGEST_HISTORY_KEY]) ? histRes[DIGEST_HISTORY_KEY] : [];
+      const allRecords = Array.isArray(histRes && histRes[DIGEST_RECORDS_KEY]) ? histRes[DIGEST_RECORDS_KEY] : data.records;
+      const allClicks = Array.isArray(histRes && histRes["webmail_url_clicks"]) ? histRes["webmail_url_clicks"] : (data.urlClicks || []);
+
+      const prunedRecords = allRecords.filter(rec => (rec.timestamp || Date.now()) >= retentionCutoff);
+      const prunedClicks = allClicks.filter(c => {
+        const ts = typeof c.timestamp === "number" ? c.timestamp : Date.parse(c.timestamp);
+        return isNaN(ts) || ts >= retentionCutoff;
+      });
+
       history.push({
         timestamp: Date.now(),
         user_email: effectiveEmail,
