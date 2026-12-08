@@ -355,10 +355,21 @@ async def test_endpoint_rate_limits_login_signup_logout_and_sensitive_routes():
             assert res_digest_429.status_code == 429
 
             # 4. Feedback (/api/v1/feedback) IP rate limit: 30/60s -> 31st returns 429
+            from app.models.user import User
+            from app.services.auth_service import hash_password
+            async with AsyncSessionLocal() as session:
+                if not (await session.execute(select(User).where(User.email == "fb_rl@example.com"))).scalar_one_or_none():
+                    session.add(User(
+                        email="fb_rl@example.com",
+                        full_name="Feedback RL",
+                        hashed_password=hash_password("FbRateLimit#Pass2026!"),
+                        index_id="SAFE-IDX-FBRL0001",
+                    ))
+                    await session.commit()
             for i in range(30):
-                res = await client.post("/api/v1/feedback", json={"target": f"https://example{i}.com", "target_type": "URL", "is_safe": True})
+                res = await client.post("/api/v1/feedback", json={"target": f"https://example{i}.com", "target_type": "URL", "is_safe": True, "user_email": "fb_rl@example.com"})
                 assert res.status_code == 201
-            res_fb_429 = await client.post("/api/v1/feedback", json={"target": "https://example-over.com", "target_type": "URL", "is_safe": True})
+            res_fb_429 = await client.post("/api/v1/feedback", json={"target": "https://example-over.com", "target_type": "URL", "is_safe": True, "user_email": "fb_rl@example.com"})
             assert res_fb_429.status_code == 429
     finally:
         auth_limiter.reset()

@@ -929,6 +929,10 @@ test("Welcome & Onboarding Page: Features, Guidance, Live Threat Simulator, and 
   assert.match(welcomeHtml, /Try The Live Threat Engine/);
   assert.match(welcomeHtml, /id="privacy"/);
   assert.match(welcomeHtml, /Zero-Leak Privacy Guarantees/);
+  assert.match(welcomeHtml, /id="feedback"/);
+  assert.match(welcomeHtml, /id="feedbackLockedNotice"/);
+  assert.match(welcomeHtml, /id="formWelcomeFeedback"/);
+  assert.match(welcomeCtrl, /handleFeedbackSubmit/);
 
   // Sign In and Sign Up buttons and modals
   assert.match(welcomeHtml, /id="btnNavSignIn"/);

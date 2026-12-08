@@ -63,10 +63,28 @@ def test_canonical_url_normalization():
     assert hash_1 == hash_2
 
 
+async def _ensure_community_tester():
+    from sqlalchemy import select
+    from app.database import AsyncSessionLocal
+    from app.models.user import User
+    from app.services.auth_service import hash_password
+    async with AsyncSessionLocal() as session:
+        if not (await session.execute(select(User).where(User.email == "community_tester@safeinbox.ai"))).scalar_one_or_none():
+            session.add(User(
+                email="community_tester@safeinbox.ai",
+                full_name="Community Tester",
+                hashed_password=hash_password("Community#StrongPass2026!"),
+                index_id="SAFE-IDX-COMMTEST1",
+            ))
+            await session.commit()
+
+
 @pytest.mark.asyncio
 async def test_community_feedback_and_scan_intelligence_flow():
     """Verify that user feedback records crowd consensus and alerts subsequent scans with zero PII disclosure."""
     await init_db()
+    await _ensure_community_tester()
+
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         # Step 1: User 1 flags an email phishing template
@@ -80,7 +98,8 @@ async def test_community_feedback_and_scan_intelligence_flow():
             "target": phish_text_1,
             "is_safe": False,
             "target_type": "TEXT",
-            "source": "sidepanel_banner"
+            "source": "sidepanel_banner",
+            "user_email": "community_tester@safeinbox.ai"
         })
         assert res_fb1.status_code == 201
         data_fb1 = res_fb1.json()
@@ -98,7 +117,8 @@ async def test_community_feedback_and_scan_intelligence_flow():
             "target": phish_text_2,
             "is_safe": False,
             "target_type": "TEXT",
-            "source": "sidepanel_banner"
+            "source": "sidepanel_banner",
+            "user_email": "community_tester@safeinbox.ai"
         })
         assert res_fb2.status_code == 201
         data_fb2 = res_fb2.json()
@@ -142,6 +162,7 @@ async def test_community_feedback_and_scan_intelligence_flow():
 async def test_community_url_feedback_and_scan_flow():
     """Verify community threat intelligence on URLs with volatile parameter resilience."""
     await init_db()
+    await _ensure_community_tester()
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         reported_url = "https://credential-stealer.org/login.php?session=abc12345&utm_source=phish"
@@ -151,7 +172,8 @@ async def test_community_url_feedback_and_scan_flow():
             "target": reported_url,
             "is_safe": False,
             "target_type": "URL",
-            "source": "webmail_banner"
+            "source": "webmail_banner",
+            "user_email": "community_tester@safeinbox.ai"
         })
         assert fb_res.status_code == 201
 
@@ -172,6 +194,7 @@ async def test_community_url_feedback_and_scan_flow():
 async def test_community_in_memory_cache_synchronization():
     """Verify high-speed in-memory cache hit rate and real-time synchronization on feedback update."""
     await init_db()
+    await _ensure_community_tester()
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         test_url = "https://speed-test-malicious-domain.com/login?token=abc1"
@@ -181,7 +204,8 @@ async def test_community_in_memory_cache_synchronization():
             "target": test_url,
             "is_safe": False,
             "target_type": "URL",
-            "source": "webmail_banner"
+            "source": "webmail_banner",
+            "user_email": "community_tester@safeinbox.ai"
         })
         assert fb1.status_code == 201
 
@@ -206,7 +230,8 @@ async def test_community_in_memory_cache_synchronization():
             "target": test_url,
             "is_safe": False,
             "target_type": "URL",
-            "source": "webmail_banner"
+            "source": "webmail_banner",
+            "user_email": "community_tester@safeinbox.ai"
         })
         assert fb2.status_code == 201
 

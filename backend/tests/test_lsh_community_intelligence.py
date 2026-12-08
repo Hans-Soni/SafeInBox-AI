@@ -108,12 +108,27 @@ async def test_end_to_end_lsh_fuzzy_threat_detection():
             "Update billing information within 24 hours to prevent account suspension."
         )
 
+        from sqlalchemy import select
+        from app.database import AsyncSessionLocal
+        from app.models.user import User
+        from app.services.auth_service import hash_password
+        async with AsyncSessionLocal() as session:
+            if not (await session.execute(select(User).where(User.email == "lsh_tester@safeinbox.ai"))).scalar_one_or_none():
+                session.add(User(
+                    email="lsh_tester@safeinbox.ai",
+                    full_name="LSH Tester",
+                    hashed_password=hash_password("LshTester#StrongPass2026!"),
+                    index_id="SAFE-IDX-LSHTEST1",
+                ))
+                await session.commit()
+
         # 1. User reports template A as a threat
         fb_payload = {
             "target": template_a,
             "target_type": "TEXT",
             "is_safe": False,
-            "source": "webmail_banner"
+            "source": "webmail_banner",
+            "user_email": "lsh_tester@safeinbox.ai"
         }
         fb_resp = await client.post("/api/v1/feedback", json=fb_payload)
         assert fb_resp.status_code == 201

@@ -263,6 +263,64 @@
     </div>
   </section>
 
+  <!-- Account-Verified Feedback Section -->
+  <section class="section" id="feedback">
+    <div class="container">
+      <div class="section-header">
+        <span class="section-tag">Community &amp; Product Feedback</span>
+        <h2 class="section-title">Share Threat &amp; Product Feedback</h2>
+        <p class="section-desc">Help improve SafeInbox AI detection accuracy. Available exclusively to registered accounts verified in our database.</p>
+      </div>
+
+      <div class="feedback-card">
+        <div id="feedbackLockedNotice" class="feedback-locked-notice">
+          <div class="feedback-locked-text">
+            🔒 <strong>Account Required:</strong> Only users with a registered SafeInbox AI account or email in our database can submit feedback.
+          </div>
+          <div class="feedback-locked-actions">
+            <button type="button" class="btn-secondary" id="btnFeedbackSignIn">Sign In</button>
+            <button type="button" class="btn-primary" id="btnFeedbackSignUp">Create Account</button>
+          </div>
+        </div>
+
+        <form id="formWelcomeFeedback" class="feedback-form" style="display: none;">
+          <div class="feedback-account-bar">
+            <span>Verified Account:</span>
+            <strong id="feedbackAccountEmail" class="feedback-account-email">—</strong>
+          </div>
+
+          <div class="feedback-row">
+            <div class="feedback-field">
+              <label for="feedbackTargetType" class="auth-label">Feedback Category</label>
+              <select id="feedbackTargetType" class="auth-input">
+                <option value="GENERAL">General Extension Feedback</option>
+                <option value="URL">URL / Link Report</option>
+                <option value="EMAIL">Email / Phishing Text Report</option>
+              </select>
+            </div>
+            <div class="feedback-field">
+              <label for="feedbackIsSafe" class="auth-label">Classification</label>
+              <select id="feedbackIsSafe" class="auth-input">
+                <option value="true">Safe / Helpful Feedback</option>
+                <option value="false">Threat / False Positive / Issue</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="feedback-field">
+            <label for="feedbackTargetInput" class="auth-label">URL, Email Snippet, or Feedback Message</label>
+            <textarea id="feedbackTargetInput" class="auth-input feedback-textarea" rows="3" maxlength="5000" placeholder="Enter your feedback, a suspicious URL, or an email sample..." required></textarea>
+          </div>
+
+          <div class="feedback-actions">
+            <button type="submit" class="btn-primary" id="btnSubmitFeedback">Submit Verified Feedback</button>
+            <span id="feedbackStatusMsg" class="feedback-status-msg"></span>
+          </div>
+        </form>
+      </div>
+    </div>
+  </section>
+
   <!-- Authentication Modal (Sign In / Sign Up) -->
   <div class="auth-modal-backdrop" id="authModal" style="display: none;">
     <div class="auth-modal-card" role="dialog" aria-modal="true" aria-labelledby="authTitle">
@@ -447,6 +505,7 @@
         <li><a href="#features" class="footer-link">Features</a></li>
         <li><a href="#simulator" class="footer-link">Simulator</a></li>
         <li><a href="#privacy" class="footer-link">Privacy Policy</a></li>
+        <li><a href="#feedback" class="footer-link">Feedback</a></li>
         <li><a href="terms.html" class="footer-link" target="_blank">Terms &amp; Conditions</a></li>
       </ul>
       <p>SafeInbox AI v1.1.0 · Intelligent Autonomous Email &amp; URL Security · Client-Side Threat Engine</p>

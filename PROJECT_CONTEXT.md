@@ -41,6 +41,18 @@
 
 ## Change log
 
+### 2026-12-08 — Account-Verified Welcome Page Feedback (`extension/welcome.html`, `backend/app/routers/feedback.py`)
+
+- **Welcome Page Feedback Section (`extension/welcome.html`, `extension/src/ui/welcome.css`, `extension/src/ui/welcomeController.js`)**:
+  - Added a dedicated Feedback section (`#feedback`) directly beneath Zero-Leak Privacy Guarantees (`#privacy`) with account-lock gating (`#feedbackLockedNotice`) that prompts unauthenticated visitors to Sign In or Create Account, and unlocks `#formWelcomeFeedback` for signed-in users.
+- **Database Account/Email Enforcement (`backend/app/schemas/feedback.py`, `backend/app/routers/feedback.py`)**:
+  - Added optional `user_email` and `GENERAL` target type to `FeedbackRequest` (normalized to `TEXT`).
+  - Enforced in `POST /api/v1/feedback` that submissions require either an authenticated `User` (`get_optional_user`) or a `user_email` matching an existing `User` row in the database, returning HTTP `403 Forbidden` otherwise.
+- **Validation Performed**:
+  - Updated `test_feedback_ingestion`, `test_url_and_text_storage_separation_and_filtering`, `test_training_and_testing_data_zero_leakage`, `test_community_intelligence.py`, `test_lsh_community_intelligence.py`, `test_activity_and_ddos.py`, and `extension/tests/pipelineEndToEnd.test.js`.
+  - `npm test`: **130 passed, 0 failed** (`task-15552`).
+  - `.\.venv\Scripts\python.exe -m pytest backend/tests -v`: **106 passed, 0 failed** in 20.19s (`task-15568`).
+
 ### 2026-12-08 — Endpoint Rate Limiting Hardening (`backend/app/services/auth_service.py`, `backend/app/routers/`, `backend/app/middleware/ddos_protection.py`)
 
 - **Added Endpoint-Specific Sliding-Window Rate Limits (`enforce_rate_limit`)**:

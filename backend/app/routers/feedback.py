@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 import hashlib
 from typing import Literal
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,7 +11,7 @@ from app.database import get_db
 from app.models.threat import FeedbackRecord
 from app.models.user import User
 from app.schemas.feedback import DatasetSplitResponse, FeedbackItem, FeedbackRequest, FeedbackResponse
-from app.services.auth_service import enforce_rate_limit, get_current_user
+from app.services.auth_service import enforce_rate_limit, get_current_user, get_optional_user
 from app.services.community_service import record_community_feedback
 from app.services.dataset_manager import assert_zero_leakage, split_dataset
 
@@ -27,6 +27,7 @@ def sha256_hash(text: str) -> str:
 async def submit_feedback(
     payload: FeedbackRequest,
     request: Request,
+    current_user: User | None = Depends(get_optional_user),
     db: AsyncSession = Depends(get_db)
 ) -> FeedbackResponse:
     """Store labeled user assessment for future model dataset training and update O(1) community threat signals."""
@@ -38,11 +39,25 @@ async def submit_feedback(
         lockout_seconds=180,
         detail_prefix="Too many feedback submissions",
     )
+
+    # Require a verified user account or registered email in the database
+    verified_user = current_user
+    if verified_user is None and payload.user_email:
+        clean_email = payload.user_email.strip().lower()
+        res_user = await db.execute(select(User).where(User.email == clean_email))
+        verified_user = res_user.scalar_one_or_none()
+
+    if verified_user is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only registered users with an account or email in the database can submit feedback. Please sign in or sign up first."
+        )
+
     target_clean = payload.target.strip()
     target_hash = sha256_hash(target_clean)
 
     # Sanitize and truncate sample
-    normalized_type = "TEXT" if payload.target_type == "EMAIL" else payload.target_type
+    normalized_type = "TEXT" if payload.target_type in ("EMAIL", "GENERAL") else payload.target_type
     max_len = 20000 if normalized_type == "TEXT" else 4096
     bounded_sample = target_clean[:max_len]
 

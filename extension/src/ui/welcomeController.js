@@ -53,6 +53,18 @@
     statusOtpVerification: document.getElementById("statusOtpVerification"),
     btnSubmitVerifyOtp: document.getElementById("btnSubmitVerifyOtp"),
     btnResendOtp: document.getElementById("btnResendOtp"),
+
+    // Account-verified feedback section
+    feedbackLockedNotice: document.getElementById("feedbackLockedNotice"),
+    btnFeedbackSignIn: document.getElementById("btnFeedbackSignIn"),
+    btnFeedbackSignUp: document.getElementById("btnFeedbackSignUp"),
+    formWelcomeFeedback: document.getElementById("formWelcomeFeedback"),
+    feedbackAccountEmail: document.getElementById("feedbackAccountEmail"),
+    feedbackTargetType: document.getElementById("feedbackTargetType"),
+    feedbackIsSafe: document.getElementById("feedbackIsSafe"),
+    feedbackTargetInput: document.getElementById("feedbackTargetInput"),
+    btnSubmitFeedback: document.getElementById("btnSubmitFeedback"),
+    feedbackStatusMsg: document.getElementById("feedbackStatusMsg"),
     otpResendCooldown: document.getElementById("otpResendCooldown"),
     btnBackFromOtp: document.getElementById("btnBackFromOtp"),
 
@@ -458,6 +470,9 @@
 
       if (el.authSignedOutView) el.authSignedOutView.style.display = "none";
       if (el.authSignedInView) el.authSignedInView.style.display = "block";
+      if (el.feedbackLockedNotice) el.feedbackLockedNotice.style.display = "none";
+      if (el.formWelcomeFeedback) el.formWelcomeFeedback.style.display = "flex";
+      if (el.feedbackAccountEmail) el.feedbackAccountEmail.textContent = auth.user.email || "—";
       if (el.profileName) el.profileName.textContent = auth.user.full_name || "Analyst";
       if (el.profileEmail) el.profileEmail.textContent = auth.user.email;
       if (el.profileIndexVal) {
@@ -478,6 +493,9 @@
 
       if (el.authSignedOutView) el.authSignedOutView.style.display = "block";
       if (el.authSignedInView) el.authSignedInView.style.display = "none";
+      if (el.feedbackLockedNotice) el.feedbackLockedNotice.style.display = "flex";
+      if (el.formWelcomeFeedback) el.formWelcomeFeedback.style.display = "none";
+      if (el.feedbackAccountEmail) el.feedbackAccountEmail.textContent = "—";
     }
   }
 
@@ -486,6 +504,9 @@
     el.btnNavSignIn?.addEventListener("click", () => openModal("signin"));
     el.btnNavSignUp?.addEventListener("click", () => openModal("signup"));
     el.btnHeroSignIn?.addEventListener("click", () => openModal("signin"));
+    el.btnFeedbackSignIn?.addEventListener("click", () => openModal("signin"));
+    el.btnFeedbackSignUp?.addEventListener("click", () => openModal("signup"));
+    el.formWelcomeFeedback?.addEventListener("submit", handleFeedbackSubmit);
     el.btnHeroSignUp?.addEventListener("click", () => openModal("signup"));
     el.userNavPill?.addEventListener("click", () => openModal("signin"));
 
@@ -1194,6 +1215,75 @@
     return String(str ?? "").replace(/[&<>"']/g, m => ({
       "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
     }[m]));
+  }
+
+  async function handleFeedbackSubmit(e) {
+    e.preventDefault();
+    const auth = await getStoredAuth();
+    if (!auth || !auth.token || !auth.user || !auth.user.email) {
+      if (el.feedbackStatusMsg) {
+        el.feedbackStatusMsg.className = "feedback-status-msg error";
+        el.feedbackStatusMsg.textContent = "Please sign in with a registered SafeInbox AI account first.";
+      }
+      await updateAuthUI();
+      return;
+    }
+
+    const target = (el.feedbackTargetInput?.value || "").trim();
+    if (!target) {
+      if (el.feedbackStatusMsg) {
+        el.feedbackStatusMsg.className = "feedback-status-msg error";
+        el.feedbackStatusMsg.textContent = "Please enter your feedback or target URL/text.";
+      }
+      return;
+    }
+
+    const targetType = el.feedbackTargetType?.value || "GENERAL";
+    const isSafe = (el.feedbackIsSafe?.value || "true") === "true";
+
+    if (el.btnSubmitFeedback) el.btnSubmitFeedback.disabled = true;
+    if (el.feedbackStatusMsg) {
+      el.feedbackStatusMsg.className = "feedback-status-msg info";
+      el.feedbackStatusMsg.textContent = "Verifying account and submitting feedback...";
+    }
+
+    try {
+      const baseUrl = getBackendUrl();
+      const headers = { "Content-Type": "application/json" };
+      if (!String(auth.token).startsWith("local_token_")) {
+        headers["Authorization"] = `Bearer ${auth.token}`;
+      }
+
+      const resp = await fetch(`${baseUrl}/api/v1/feedback`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          target,
+          target_type: targetType,
+          is_safe: isSafe,
+          source: "welcome_page",
+          user_email: auth.user.email
+        })
+      });
+
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        throw new Error(data.detail || `Feedback rejected (HTTP ${resp.status}).`);
+      }
+
+      if (el.feedbackTargetInput) el.feedbackTargetInput.value = "";
+      if (el.feedbackStatusMsg) {
+        el.feedbackStatusMsg.className = "feedback-status-msg success";
+        el.feedbackStatusMsg.textContent = "✓ Thank you! Your verified feedback was recorded.";
+      }
+    } catch (err) {
+      if (el.feedbackStatusMsg) {
+        el.feedbackStatusMsg.className = "feedback-status-msg error";
+        el.feedbackStatusMsg.textContent = err.message || "Could not submit feedback. Ensure your account exists in the database.";
+      }
+    } finally {
+      if (el.btnSubmitFeedback) el.btnSubmitFeedback.disabled = false;
+    }
   }
 
   // Initialize

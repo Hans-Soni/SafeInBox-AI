@@ -1073,6 +1073,107 @@ body {
   font-weight: 500;
 }
 
+/* Account-Verified Feedback Section */
+.feedback-card {
+  max-width: 780px;
+  margin: 0 auto;
+  background: var(--bg-card, #0f172a);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  padding: 28px;
+}
+
+.feedback-locked-notice {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 16px 20px;
+  border-radius: 12px;
+  background: rgba(255, 165, 134, 0.08);
+  border: 1px solid rgba(255, 165, 134, 0.25);
+}
+
+.feedback-locked-text {
+  font-size: 14px;
+  color: #e2e8f0;
+  line-height: 1.5;
+  flex: 1 1 320px;
+}
+
+.feedback-locked-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.feedback-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.feedback-account-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.feedback-account-email {
+  color: var(--accent-peach);
+  font-family: monospace;
+}
+
+.feedback-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.feedback-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.feedback-textarea {
+  resize: vertical;
+  min-height: 86px;
+  font-family: inherit;
+}
+
+.feedback-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.feedback-status-msg {
+  font-size: 13px;
+}
+
+.feedback-status-msg.success {
+  color: #86efac;
+}
+
+.feedback-status-msg.error {
+  color: #fca5a5;
+}
+
+.feedback-status-msg.info {
+  color: #93c5fd;
+}
+
+@media (max-width: 640px) {
+  .feedback-row {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Responsive */
 @media (max-width: 768px) {
   .nav-links {

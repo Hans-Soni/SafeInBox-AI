@@ -160,27 +160,53 @@ async def test_email_scan_spoofing_and_privacy():
 
 @pytest.mark.asyncio
 async def test_feedback_ingestion():
-    """Verify feedback recording for Safe/Threat training datasets."""
+    """Verify feedback recording requires a registered account/email in DB and records Safe/Threat datasets."""
+    from app.models.user import User
+    from app.services.auth_service import hash_password
+
+    async with AsyncSessionLocal() as session:
+        existing = (await session.execute(select(User).where(User.email == "feedback_tester@safeinbox.ai"))).scalar_one_or_none()
+        if not existing:
+            session.add(User(
+                email="feedback_tester@safeinbox.ai",
+                full_name="Feedback Tester",
+                hashed_password=hash_password("Feedback#StrongPass2026!"),
+                index_id="SAFE-IDX-FBTESTER1",
+            ))
+            await session.commit()
+
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
-        # URL feedback
+        # Anonymous / unregistered email MUST be rejected with 403
+        res_unreg = await client.post("/api/v1/feedback", json={
+            "target": "https://suspicious-sample.xyz/auth",
+            "is_safe": False,
+            "target_type": "URL",
+            "source": "welcome_page",
+            "user_email": "not_in_database@example.com"
+        })
+        assert res_unreg.status_code == 403
+
+        # URL feedback from registered account
         res_url = await client.post("/api/v1/feedback", json={
             "target": "https://suspicious-sample.xyz/auth",
             "is_safe": False,
             "target_type": "URL",
-            "source": "sidepanel"
+            "source": "sidepanel",
+            "user_email": "feedback_tester@safeinbox.ai"
         })
         assert res_url.status_code == 201
         data_u = res_url.json()
         assert data_u["status"] == "recorded"
         assert len(data_u["target_hash"]) == 64
 
-        # Text feedback
+        # Text feedback from registered account
         res_text = await client.post("/api/v1/feedback", json={
             "target": "Please verify your payment method within 24 hours.",
             "is_safe": False,
             "target_type": "TEXT",
-            "source": "webmail_banner"
+            "source": "webmail_banner",
+            "user_email": "feedback_tester@safeinbox.ai"
         })
         assert res_text.status_code == 201
 
@@ -195,6 +221,20 @@ async def test_feedback_ingestion():
 @pytest.mark.asyncio
 async def test_url_and_text_storage_separation_and_filtering():
     """Verify that URL feedback and Text feedback are stored and retrieved with strict separation."""
+    from app.models.user import User
+    from app.services.auth_service import hash_password
+
+    async with AsyncSessionLocal() as session:
+        existing = (await session.execute(select(User).where(User.email == "feedback_seed1@safeinbox.ai"))).scalar_one_or_none()
+        if not existing:
+            session.add(User(
+                email="feedback_seed1@safeinbox.ai",
+                full_name="Feedback Seed",
+                hashed_password=hash_password("Auditor#StrongPass2026!"),
+                index_id="SAFE-IDX-FBAUDIT0",
+            ))
+            await session.commit()
+
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         # Ingest 3 URL samples
@@ -203,7 +243,8 @@ async def test_url_and_text_storage_separation_and_filtering():
                 "target": f"https://sample-domain-{i}.com/login",
                 "is_safe": False,
                 "target_type": "URL",
-                "source": "sidepanel"
+                "source": "sidepanel",
+                "user_email": "feedback_seed1@safeinbox.ai"
             })
 
         # Ingest 3 Text samples
@@ -212,7 +253,8 @@ async def test_url_and_text_storage_separation_and_filtering():
                 "target": f"Urgent wire transfer request #{i} for financial audit.",
                 "is_safe": False,
                 "target_type": "TEXT",
-                "source": "email_scanner"
+                "source": "email_scanner",
+                "user_email": "feedback_seed1@safeinbox.ai"
             })
 
         # 0. Unauthenticated guest request MUST be rejected with 401
@@ -249,6 +291,20 @@ async def test_url_and_text_storage_separation_and_filtering():
 @pytest.mark.asyncio
 async def test_training_and_testing_data_zero_leakage():
     """Verify that train, validation, and test datasets are partitioned with zero data leakage."""
+    from app.models.user import User
+    from app.services.auth_service import hash_password
+
+    async with AsyncSessionLocal() as session:
+        existing = (await session.execute(select(User).where(User.email == "partition_seed1@safeinbox.ai"))).scalar_one_or_none()
+        if not existing:
+            session.add(User(
+                email="partition_seed1@safeinbox.ai",
+                full_name="Partition Seed",
+                hashed_password=hash_password("Partition#StrongPass2026!"),
+                index_id="SAFE-IDX-PARTAUD0",
+            ))
+            await session.commit()
+
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         # Insert 25 distinct URL feedback items
@@ -257,7 +313,8 @@ async def test_training_and_testing_data_zero_leakage():
                 "target": f"https://dataset-partition-check-{i}.org/portal",
                 "is_safe": (i % 2 == 0),
                 "target_type": "URL",
-                "source": "automated_ingest"
+                "source": "automated_ingest",
+                "user_email": "partition_seed1@safeinbox.ai"
             })
 
         # Request partitioned splits without auth - must be rejected with 401

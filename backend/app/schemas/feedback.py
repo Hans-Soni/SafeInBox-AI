@@ -10,8 +10,9 @@ class FeedbackRequest(BaseModel):
     """User-submitted assessment for URL or Email."""
     target: str = Field(..., min_length=1, max_length=20000)
     is_safe: bool
-    target_type: str = Field(default="URL", pattern="^(URL|TEXT|EMAIL)$")
+    target_type: str = Field(default="URL", pattern="^(URL|TEXT|EMAIL|GENERAL)$")
     source: str = Field(default="api", max_length=64)
+    user_email: str | None = Field(default=None, max_length=320)
 
 
 class FeedbackResponse(BaseModel):
