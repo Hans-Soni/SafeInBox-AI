@@ -1829,6 +1829,19 @@ function getBackendBaseUrl() {
   return clean;
 }
 
+async function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
+  if (typeof AbortController === "undefined") {
+    return fetch(url, options);
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function refreshCurrentActiveEmail() {
   if (typeof chrome === "undefined" || !chrome.tabs || !chrome.tabs.query) return;
   try {
@@ -2896,17 +2909,23 @@ function initAuthManager() {
           }
         }
 
-        const resp = await fetch(endpoint, { method: "POST", headers, body });
+        const resp = await fetchWithTimeout(endpoint, { method: "POST", headers, body }, 8000);
         const data = await resp.json().catch(() => ({}));
         if (!resp.ok) {
           setAuthStatus(el.authOtpStatus, data.detail || `Could not resend code (HTTP ${resp.status})`, "error");
+          if (resp.status !== 429) el.btnAuthResendOtp.disabled = false;
           return;
         }
 
+        if (el.authOtpCodeInput) {
+          el.authOtpCodeInput.value = "";
+          el.authOtpCodeInput.focus();
+        }
         setAuthStatus(el.authOtpStatus, "✓ Fresh verification code dispatched to your email.", "success");
         startSidePanelOtpTimers(data.expires_in_seconds || 600, data.resend_cooldown_seconds || 60);
       } catch (err) {
         setAuthStatus(el.authOtpStatus, "Could not contact server to resend code.", "error");
+        el.btnAuthResendOtp.disabled = false;
       }
     });
   }

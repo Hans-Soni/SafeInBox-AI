@@ -19,6 +19,19 @@ from app.models.user import EmailOTPVerification
 from app.services.log_security import emit_security_audit_log
 
 logger = logging.getLogger(__name__)
+_apps_script_client: httpx.AsyncClient | None = None
+
+
+def _get_apps_script_client() -> httpx.AsyncClient:
+    """Reuse a persistent HTTP client with connection pooling for fast OTP email dispatch."""
+    global _apps_script_client
+    if _apps_script_client is None or _apps_script_client.is_closed:
+        _apps_script_client = httpx.AsyncClient(
+            follow_redirects=True,
+            timeout=httpx.Timeout(8.0, connect=3.0),
+            limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+        )
+    return _apps_script_client
 
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
@@ -226,24 +239,24 @@ async def dispatch_otp_email(
                 "html": html_content,
                 "secret": settings.APPS_SCRIPT_SECRET or "safeinbox_secret_key"
             }
-            async with httpx.AsyncClient(follow_redirects=True, timeout=20.0) as client:
-                resp = await client.post(settings.APPS_SCRIPT_URL, json=payload)
-                if resp.status_code == 200:
-                    data = resp.json()
-                    if data.get("success"):
-                        emit_security_audit_log(
-                            event_type="AUTH_OTP_DISPATCHED_APPS_SCRIPT",
-                            outcome="SUCCESS",
-                            email=recipient_email,
-                            details={"delivery_mode": "apps_script", "expires_minutes": expires_minutes},
-                            severity="INFO"
-                        )
-                        logger.info("Successfully delivered OTP code email to %s via Google Apps Script", recipient_email)
-                        return True, f"Verification code sent via email to {recipient_email}.", "apps_script"
-                    else:
-                        raise ValueError(data.get("error", "Apps Script error response"))
+            client = _get_apps_script_client()
+            resp = await client.post(settings.APPS_SCRIPT_URL, json=payload)
+            if resp.status_code == 200:
+                data = resp.json()
+                if data.get("success"):
+                    emit_security_audit_log(
+                        event_type="AUTH_OTP_DISPATCHED_APPS_SCRIPT",
+                        outcome="SUCCESS",
+                        email=recipient_email,
+                        details={"delivery_mode": "apps_script", "expires_minutes": expires_minutes},
+                        severity="INFO"
+                    )
+                    logger.info("Successfully delivered OTP code email to %s via Google Apps Script", recipient_email)
+                    return True, f"Verification code sent via email to {recipient_email}.", "apps_script"
                 else:
-                    raise ValueError(f"HTTP {resp.status_code}: {resp.text}")
+                    raise ValueError(data.get("error", "Apps Script error response"))
+            else:
+                raise ValueError(f"HTTP {resp.status_code}: {resp.text}")
         except Exception as err:
             logger.error("Failed to send verification code email via Apps Script to %s: %s", recipient_email, err)
             emit_security_audit_log(

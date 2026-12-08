@@ -188,6 +188,19 @@
     return "https://safeinbox-ai.onrender.com";
   }
 
+  async function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
+    if (typeof AbortController === "undefined") {
+      return fetch(url, options);
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(url, { ...options, signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   function openModal(tab = "signin") {
     if (!el.authModal) return;
     el.authModal.style.display = "flex";
@@ -561,13 +574,16 @@
         const baseUrl = getBackendUrl();
         let resp;
         try {
-          resp = await fetch(`${baseUrl}/api/v1/auth/signin/request-otp`, {
+          resp = await fetchWithTimeout(`${baseUrl}/api/v1/auth/signin/request-otp`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ email, password })
-          });
-        } catch (_) {
-          resp = await fetch(`${baseUrl}/api/v1/auth/signin`, {
+          }, 8000);
+        } catch (otpErr) {
+          if (otpErr && otpErr.name === "AbortError") {
+            throw otpErr;
+          }
+          resp = await fetchWithTimeout(`${baseUrl}/api/v1/auth/signin`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -577,7 +593,7 @@
               terms_version: "1.0.0",
               mac_address: macAddress
             })
-          });
+          }, 8000);
         }
 
         const data = await resp.json().catch(() => ({}));
@@ -1061,22 +1077,28 @@
         const endpoint = flow === "signin"
           ? `${baseUrl}/api/v1/auth/signin/resend-otp`
           : `${baseUrl}/api/v1/auth/signup/resend-otp`;
-        const resp = await fetch(endpoint, {
+        const resp = await fetchWithTimeout(endpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ email })
-        });
+        }, 8000);
 
         const data = await resp.json().catch(() => ({}));
         if (!resp.ok) {
           setStatus(el.statusOtpVerification, data.detail || `Could not resend code (HTTP ${resp.status})`, "error");
+          if (resp.status !== 429) el.btnResendOtp.disabled = false;
           return;
         }
 
+        if (el.otpCodeInput) {
+          el.otpCodeInput.value = "";
+          el.otpCodeInput.focus();
+        }
         setStatus(el.statusOtpVerification, "✓ Fresh verification code dispatched to your email.", "success");
         startOtpTimers(data.expires_in_seconds || 600, data.resend_cooldown_seconds || 60);
       } catch (err) {
         setStatus(el.statusOtpVerification, "Could not contact server to resend code.", "error");
+        el.btnResendOtp.disabled = false;
       }
     });
 

@@ -2,7 +2,7 @@
 
 from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -407,28 +407,14 @@ async def request_signup_otp(
         "mac_address": payload.mac_address
     }
 
-    if otp_record:
-        otp_record.otp_hash = otp_hashed
-        otp_record.salt = salt
-        otp_record.pending_data = pending_payload
-        otp_record.attempts_left = 3
-        otp_record.resend_available_at = now + timedelta(seconds=60)
-        otp_record.expires_at = now + timedelta(minutes=10)
-        otp_record.created_at = now
-    else:
-        otp_record = EmailOTPVerification(
-            email=payload.email,
-            otp_hash=otp_hashed,
-            salt=salt,
-            pending_data=pending_payload,
-            attempts_left=3,
-            resend_available_at=now + timedelta(seconds=60),
-            expires_at=now + timedelta(minutes=10),
-            created_at=now
-        )
-        db.add(otp_record)
-
-    await db.commit()
+    otp_record = await _replace_otp_record(
+        db=db,
+        email=payload.email,
+        otp_hashed=otp_hashed,
+        salt=salt,
+        pending_data=pending_payload,
+        now=now,
+    )
 
     # Dispatch email
     _, msg, delivery_mode = await dispatch_otp_email(
@@ -483,15 +469,16 @@ async def resend_signup_otp(
     existing_otp_query = await db.execute(select(EmailOTPVerification).where(EmailOTPVerification.email == payload.email))
     otp_record = existing_otp_query.scalar_one_or_none()
 
-    if not otp_record or now > otp_record.expires_at:
+    if not otp_record or now > _as_utc(otp_record.expires_at):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="No active registration session found for this email. Please complete the sign-up form first."
         )
 
     # Enforce 60s cooldown
-    if now < otp_record.resend_available_at:
-        cooldown_remaining = max(1, int((otp_record.resend_available_at - now).total_seconds()))
+    resend_avail = _as_utc(otp_record.resend_available_at)
+    if now < resend_avail:
+        cooldown_remaining = max(1, int((resend_avail - now).total_seconds()))
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail=f"Please wait {cooldown_remaining} seconds before requesting a new code.",
@@ -500,14 +487,18 @@ async def resend_signup_otp(
 
     raw_otp = generate_otp()
     salt = generate_otp_salt()
-    otp_record.otp_hash = hash_otp(raw_otp, salt)
-    otp_record.salt = salt
-    otp_record.attempts_left = 3
-    otp_record.resend_available_at = now + timedelta(seconds=60)
-    otp_record.expires_at = now + timedelta(minutes=10)
-    await db.commit()
+    pending_payload = dict(otp_record.pending_data) if otp_record.pending_data else {"purpose": "signup"}
+    recipient_name = pending_payload.get("full_name")
 
-    recipient_name = otp_record.pending_data.get("full_name") if otp_record.pending_data else None
+    await _replace_otp_record(
+        db=db,
+        email=payload.email,
+        otp_hashed=hash_otp(raw_otp, salt),
+        salt=salt,
+        pending_data=pending_payload,
+        now=now,
+    )
+
     _, msg, delivery_mode = await dispatch_otp_email(
         recipient_email=payload.email,
         recipient_name=recipient_name,
@@ -776,9 +767,7 @@ async def request_signin_otp(
     if not user.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is deactivated.")
 
-    # Password verified! Clean up any existing OTP records for this email
-    await cleanup_otp_record(db, email=user.email)
-
+    # Password verified! Replace any existing OTP records for this email in a single transaction
     raw_otp = generate_otp()
     salt = generate_otp_salt()
     otp_hashed = hash_otp(raw_otp, salt)
@@ -791,18 +780,14 @@ async def request_signin_otp(
         "mac_address": payload.mac_address
     }
 
-    otp_record = EmailOTPVerification(
+    await _replace_otp_record(
+        db=db,
         email=user.email,
-        otp_hash=otp_hashed,
+        otp_hashed=otp_hashed,
         salt=salt,
         pending_data=pending_payload,
-        attempts_left=3,
-        resend_available_at=now + timedelta(seconds=60),
-        expires_at=now + timedelta(minutes=10),
-        created_at=now
+        now=now,
     )
-    db.add(otp_record)
-    await db.commit()
 
     _, msg, delivery_mode = await dispatch_otp_email(
         recipient_email=user.email,
@@ -850,8 +835,9 @@ async def resend_signin_otp(
     if not otp_record or otp_record.pending_data.get("purpose") != "signin":
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No pending sign-in verification found for this email.")
 
-    if now < otp_record.resend_available_at:
-        cooldown_remaining = max(1, int((otp_record.resend_available_at - now).total_seconds()))
+    resend_avail = _as_utc(otp_record.resend_available_at)
+    if now < resend_avail:
+        cooldown_remaining = max(1, int((resend_avail - now).total_seconds()))
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail=f"Please wait {cooldown_remaining} seconds before requesting another verification code.",
@@ -860,12 +846,16 @@ async def resend_signin_otp(
 
     raw_otp = generate_otp()
     salt = generate_otp_salt()
-    otp_record.otp_hash = hash_otp(raw_otp, salt)
-    otp_record.salt = salt
-    otp_record.attempts_left = 3
-    otp_record.resend_available_at = now + timedelta(seconds=60)
-    otp_record.expires_at = now + timedelta(minutes=10)
-    await db.commit()
+    pending_payload = dict(otp_record.pending_data) if otp_record.pending_data else {"purpose": "signin"}
+
+    await _replace_otp_record(
+        db=db,
+        email=payload.email,
+        otp_hashed=hash_otp(raw_otp, salt),
+        salt=salt,
+        pending_data=pending_payload,
+        now=now,
+    )
 
     _, msg, delivery_mode = await dispatch_otp_email(
         recipient_email=payload.email,
@@ -1692,6 +1682,36 @@ async def sign_out(
         "revoked": revoked,
         "message": "Signed out successfully. Authentication tokens and sessions invalidated."
     }
+
+
+def _as_utc(dt: datetime) -> datetime:
+    """Normalize SQLite offset-naive or PostgreSQL offset-aware datetimes to UTC."""
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+
+
+async def _replace_otp_record(
+    db: AsyncSession,
+    email: str,
+    otp_hashed: str,
+    salt: str,
+    pending_data: dict,
+    now: datetime,
+) -> EmailOTPVerification:
+    """Delete any existing OTP records for this email and insert a fresh one in a single transaction."""
+    await db.execute(delete(EmailOTPVerification).where(EmailOTPVerification.email == email))
+    new_record = EmailOTPVerification(
+        email=email,
+        otp_hash=otp_hashed,
+        salt=salt,
+        pending_data=pending_data,
+        attempts_left=3,
+        resend_available_at=now + timedelta(seconds=60),
+        expires_at=now + timedelta(minutes=10),
+        created_at=now,
+    )
+    db.add(new_record)
+    await db.commit()
+    return new_record
 
 
 @router.post("/terms-consent", response_model=TermsConsentResponse, status_code=status.HTTP_201_CREATED)

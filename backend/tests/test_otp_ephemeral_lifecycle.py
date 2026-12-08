@@ -8,6 +8,7 @@ Ensures:
 
 import sys
 import asyncio
+import pytest
 from pathlib import Path
 
 # Add backend directory to sys.path
@@ -202,6 +203,57 @@ async def main():
                     await db.execute(delete(TermsConsent).where(TermsConsent.user_id == user_obj.id))
                     await db.execute(delete(User).where(User.id == user_obj.id))
                 await db.commit()
+
+
+@pytest.mark.asyncio
+async def test_resend_otp_clears_old_and_creates_new_in_db():
+    """Verify resending OTP deletes the old EmailOTPVerification row and inserts a new row for that email."""
+    from datetime import datetime, timedelta, timezone
+    from app.main import app
+    from app.database import init_db, AsyncSessionLocal
+    from app.models.user import EmailOTPVerification
+    from httpx import AsyncClient, ASGITransport
+
+    await init_db()
+    resend_email = "resend_replace_test@safeinbox.ai"
+    transport = ASGITransport(app=app)
+
+    async with AsyncSessionLocal() as db:
+        await db.execute(delete(EmailOTPVerification).where(EmailOTPVerification.email == resend_email))
+        await db.commit()
+
+    try:
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            req_resp = await client.post("/api/v1/auth/signup/request-otp", json={
+                "email": resend_email,
+                "password": "CyberVault!9482$",
+                "full_name": "Resend Tester",
+                "terms_agreed": True,
+                "terms_version": "1.0.0",
+            })
+            assert req_resp.status_code == 200
+
+            async with AsyncSessionLocal() as db:
+                rows = (await db.execute(select(EmailOTPVerification).where(EmailOTPVerification.email == resend_email))).scalars().all()
+                assert len(rows) == 1
+                old_id = rows[0].id
+                old_hash = rows[0].otp_hash
+                old_salt = rows[0].salt
+                rows[0].resend_available_at = datetime.now(timezone.utc) - timedelta(seconds=5)
+                await db.commit()
+
+            resend_resp = await client.post("/api/v1/auth/signup/resend-otp", json={"email": resend_email})
+            assert resend_resp.status_code == 200
+
+            async with AsyncSessionLocal() as db:
+                new_rows = (await db.execute(select(EmailOTPVerification).where(EmailOTPVerification.email == resend_email))).scalars().all()
+                assert len(new_rows) == 1
+                assert new_rows[0].otp_hash != old_hash
+                assert new_rows[0].salt != old_salt
+    finally:
+        async with AsyncSessionLocal() as db:
+            await db.execute(delete(EmailOTPVerification).where(EmailOTPVerification.email == resend_email))
+            await db.commit()
 
 
 if __name__ == "__main__":

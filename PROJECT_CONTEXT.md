@@ -41,6 +41,20 @@
 
 ## Change log
 
+### 2026-12-08 — OTP Resend Replacement, Timezone Fix & Auth Speedups (`backend/app/routers/auth.py`, `backend/app/services/otp_service.py`, `extension/src/ui/`)
+
+- **Atomic OTP Replacement & Timezone Fix (`backend/app/routers/auth.py`)**:
+  - Added `_replace_otp_record(...)` to delete any existing `EmailOTPVerification` rows for that email and insert a fresh record in a single DB transaction across `/signup/request-otp`, `/signup/resend-otp`, `/signin/request-otp`, and `/signin/resend-otp`.
+  - Added `_as_utc(...)` helper to normalize SQLite offset-naive vs PostgreSQL offset-aware datetimes during `expires_at` / `resend_available_at` comparisons.
+- **Latency & UI Bug Fixes (`backend/app/services/otp_service.py`, `extension/src/ui/welcomeController.js`, `extension/src/ui/sidepanelController.js`)**:
+  - Reused a persistent pooled `httpx.AsyncClient` (`_get_apps_script_client`) with `8s` request / `3s` connect timeout for Apps Script OTP email dispatch.
+  - Added `fetchWithTimeout(..., 8000)` (`AbortController`) in both `welcomeController.js` and `sidepanelController.js` so slow/offline backends fail fast instead of hanging or double-waiting on fallback.
+  - Fixed Resend OTP button permanently staying disabled on error/network failure and cleared/focused the OTP input on resend.
+- **Validation Performed**:
+  - Added `test_resend_otp_clears_old_and_creates_new_in_db` in `backend/tests/test_otp_ephemeral_lifecycle.py`.
+  - `npm test`: **130 passed, 0 failed** in 20.80s.
+  - `.\.venv\Scripts\python.exe -m pytest backend/tests -v`: **107 passed, 0 failed** in 35.07s.
+
 ### 2026-12-08 — Account-Verified Welcome Page Feedback (`extension/welcome.html`, `backend/app/routers/feedback.py`)
 
 - **Welcome Page Feedback Section (`extension/welcome.html`, `extension/src/ui/welcome.css`, `extension/src/ui/welcomeController.js`)**:
