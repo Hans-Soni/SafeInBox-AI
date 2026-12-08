@@ -1801,20 +1801,35 @@ async function dispatch15DayDigestNow({ force = false, targetEmail = null, isAut
       const authHeaders = await getAuthHeader();
       const reqHeaders = { "Content-Type": "application/json", ...authHeaders };
 
-      const resp = await fetch(`${cloudUrl}/api/v1/digest/send`, {
-        method: "POST",
-        headers: reqHeaders,
-        body: JSON.stringify(payload)
-      });
+      const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 15000) : null;
+      let resp;
+      try {
+        resp = await fetch(`${cloudUrl}/api/v1/digest/send`, {
+          method: "POST",
+          headers: reqHeaders,
+          body: JSON.stringify(payload),
+          ...(controller ? { signal: controller.signal } : {})
+        });
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+
       if (resp.ok) {
         const json = await resp.json();
         dispatchMode = json.dispatch_mode || "apps_script";
         deliveryNote = json.message || "Delivered via cloud backend";
         renderedHtml = json.preview_html || "";
         purgedCount = json.purged_records || 0;
+      } else {
+        const errJson = await resp.json().catch(() => ({}));
+        deliveryNote = errJson.detail || `Backend returned HTTP ${resp.status}. Local preview generated.`;
       }
     } catch (e) {
       console.warn("Backend digest send failed, falling back to local digest generation:", e);
+      deliveryNote = e && e.name === "AbortError"
+        ? "Backend timed out while sending email. Local preview generated."
+        : "Backend unreachable for email delivery. Local preview generated.";
     }
   }
 

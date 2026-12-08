@@ -358,7 +358,7 @@ def generate_digest_html(
                                 <p style="margin:0 0 6px 0;">SafeInbox AI &bull; Autonomous Client-Side Threat Intelligence</p>
                                 <p style="margin:0 0 6px 0;">This scheduled report is automatically generated every 15 days for your account. Confidential &amp; Encrypted.</p>
                                 <p style="margin:6px 0 0 0;color:#94a3b8;font-size:11px;line-height:1.4;">
-                                    ⏳ <strong>15-Day Privacy Lifecycle:</strong> Scanned email audit records and URL click history are retained for 15 days, after which they are permanently cleared from our database.
+                                    ⏳ <strong>30-Day Retention &amp; 15-Day Digest:</strong> Scanned email audit records and URL click history are retained for 30 days, while each scheduled email digest summarizes the last 15 days.
                                 </p>
                             </td>
                         </tr>
@@ -686,7 +686,7 @@ async def dispatch_15_day_digest(
                 "html": html_report,
                 "secret": settings.APPS_SCRIPT_SECRET or "safeinbox_secret_key"
             }
-            async with httpx.AsyncClient(follow_redirects=True, timeout=20.0) as client:
+            async with httpx.AsyncClient(follow_redirects=True, timeout=httpx.Timeout(12.0, connect=4.0)) as client:
                 resp = await client.post(settings.APPS_SCRIPT_URL, json=payload)
                 if resp.status_code == 200 and resp.json().get("success"):
                     dispatch_mode = "apps_script"
@@ -700,7 +700,7 @@ async def dispatch_15_day_digest(
             status = "failed"
             note = f"Google Apps Script dispatch failed: {str(err)}"
 
-    elif settings.SMTP_HOST:
+    if dispatch_mode != "apps_script" and settings.SMTP_HOST:
         try:
             await asyncio.to_thread(send_smtp_email, request.user_email, subject, html_report)
             dispatch_mode = "smtp"
