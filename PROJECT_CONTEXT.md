@@ -41,6 +41,20 @@
 
 ## Change log
 
+### 2026-12-09 — Attachment Scans, Opens & Downloads in Preview & 15-Day Digest (`extension/src/`, `backend/app/services/digest_service.py`)
+
+- **Local 30-Day Attachment Audit Trail (`extension/src/utils/activityTracker.js`, `extension/src/content/contentScript.js`)**:
+  - Updated `SafeInboxActivityTracker.trackAttachmentAction` to persist a defanged local audit log (`safeinbox_attachment_actions`, bounded to 500 items, retained for 30 days) in addition to queueing backend sync.
+  - Updated `contentScript.js` (`renderAttachmentBanner`) to automatically record `"scanned"` for audited attachments in opened emails and `"opened"` / `"downloaded"` on user interaction.
+- **Preview Email Report & 15-Day Digest Rendering (`extension/src/background/serviceWorker.js`, `extension/src/ui/sidepanelController.js`, `backend/app/services/digest_service.py`)**:
+  - Added `attachmentActions` / `totalAttachments` to `get15DayDigestData`, `preview15DayDigest`, and `dispatch15DayDigestNow` (`attachment_actions` payload + 30-day local retention pruning).
+  - Added an **Attachments** KPI summary card and **Section 3: 15-Day Attachment Scans, Opens & Downloads** to `generateLocalDigestHtml` and Side Panel status text.
+  - Added SMTP fallback when Apps Script fails in `backend/app/services/digest_service.py` and surfaced explicit timeout/error delivery notes in `serviceWorker.js`.
+- **Validation Performed**:
+  - Updated `extension/tests/securityDigest.test.js` (`HTML generator produces all required fields`) to verify Section 3 attachment rendering.
+  - `npm test`: **130 passed, 0 failed** in 29.10s.
+  - `npm run package:extension`: built `dist/safeinbox-ai-extension-v1.0.1.zip` (`20.93 MB`, `21,941,842` bytes).
+
 ### 2026-12-08 — Google Cloud Run Deployment Readiness (`backend/Dockerfile`, `.github/workflows/deploy-cloud-run.yml`)
 
 - **Cloud Run Container & CI/CD Alignment**:

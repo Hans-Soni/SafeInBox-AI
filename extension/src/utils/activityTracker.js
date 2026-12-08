@@ -311,6 +311,29 @@
       };
 
       await enqueueEvent("attachment_action", payload);
+
+      // Also persist a local 30-day audit record for Preview Email Report & 15-Day Digest
+      if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
+        const localEntry = {
+          filename: defang(rawFilename).slice(0, 255),
+          file_extension: payload.file_extension,
+          action_type: payload.action_type,
+          risk_score: payload.risk_score,
+          risk_level: payload.risk_level,
+          threat_vectors: payload.threat_vectors,
+          timestamp: Date.now(),
+          clicked_at: payload.clicked_at,
+          is_encrypted: false,
+        };
+        await new Promise((resolve) => {
+          chrome.storage.local.get(["safeinbox_attachment_actions"], (res) => {
+            const list = Array.isArray(res && res.safeinbox_attachment_actions) ? res.safeinbox_attachment_actions : [];
+            list.push(localEntry);
+            const trimmed = list.length > 500 ? list.slice(-500) : list;
+            chrome.storage.local.set({ safeinbox_attachment_actions: trimmed }, () => resolve());
+          });
+        });
+      }
     } catch (err) {
       // Non-blocking fail-safe
     }

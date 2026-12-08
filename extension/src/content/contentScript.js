@@ -1739,20 +1739,35 @@ function renderAttachmentSecurityBanner(bannerEl, attachmentSummary, qrResults, 
     </div>
   `;
 
-  // Attach click / interaction listener to audited attachment chips
+  // Automatically record each scanned attachment for 30-day history & 15-day digest
+  if (typeof SafeInboxActivityTracker !== "undefined" && typeof SafeInboxActivityTracker.trackAttachmentAction === "function") {
+    attachments.forEach((att) => {
+      SafeInboxActivityTracker.trackAttachmentAction({
+        filename: att.filename || att.defanged_name || "attachment",
+        extension: att.extension || (att.filename ? "." + att.filename.split(".").pop() : ""),
+        risk_score: att.risk_score || 0,
+        risk_level: att.risk_score >= 80 ? "CRITICAL" : (att.risk_score >= 50 ? "HIGH" : (att.risk_score >= 25 ? "MEDIUM" : "SAFE")),
+        threat_vectors: att.threat_type ? [att.threat_type] : []
+      }, "scanned");
+    });
+  }
+
+  // Attach click / open / download listener to audited attachment chips
   bannerEl.querySelectorAll(".aegisai-attachment-item").forEach((itemEl, idx) => {
     itemEl.style.cursor = "pointer";
     itemEl.title = "Click to log attachment interaction audit";
-    itemEl.addEventListener("click", () => {
+    itemEl.addEventListener("click", (ev) => {
       const att = attachments[idx];
       if (att && typeof SafeInboxActivityTracker !== "undefined" && typeof SafeInboxActivityTracker.trackAttachmentAction === "function") {
+        const label = String((ev.target && ev.target.textContent) || "").toLowerCase();
+        const act = label.includes("download") ? "downloaded" : "opened";
         SafeInboxActivityTracker.trackAttachmentAction({
           filename: att.filename || att.defanged_name || "attachment",
           extension: att.extension || (att.filename ? "." + att.filename.split(".").pop() : ""),
           risk_score: att.risk_score || 0,
-          risk_level: att.risk_score >= 50 ? "HIGH" : "SAFE",
+          risk_level: att.risk_score >= 80 ? "CRITICAL" : (att.risk_score >= 50 ? "HIGH" : (att.risk_score >= 25 ? "MEDIUM" : "SAFE")),
           threat_vectors: att.threat_type ? [att.threat_type] : []
-        }, "clicked");
+        }, act);
       }
     });
   });

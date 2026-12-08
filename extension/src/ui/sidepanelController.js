@@ -1512,7 +1512,7 @@ function initDigestPanel() {
               res.dispatch_mode === "smtp" ? "Sent to your email via SMTP" :
                 "Autonomous Digest Compiled";
             const purgeNote = res.purged_records ? ` (Purged ${res.purged_records} expired >30d records)` : "";
-            el.digestStatusMsg.textContent = `✓ ${mode} (${res.total_emails || 0} emails, ${res.total_clicks || 0} URL clicks)${purgeNote}. Next dispatch in 15 days.`;
+            el.digestStatusMsg.textContent = `✓ ${mode} (${res.total_emails || 0} emails, ${res.total_clicks || 0} URL clicks, ${res.total_attachments || 0} attachments)${purgeNote}. Next dispatch in 15 days.`;
           }
           refreshDigestPanel();
         });
@@ -1580,7 +1580,7 @@ function refreshDigestPanel() {
     if (el.digestUserEmail) el.digestUserEmail.textContent = d.userEmail || "guest@safeinbox.local";
     if (el.digestTimeSlab) el.digestTimeSlab.textContent = `${d.periodStart} to ${d.periodEnd}`;
     if (el.digestRecordsCount) {
-      el.digestRecordsCount.textContent = `${d.totalEmails || 0} email${d.totalEmails === 1 ? '' : 's'}, ${d.clickCount || 0} link click${d.clickCount === 1 ? '' : 's'}`;
+      el.digestRecordsCount.textContent = `${d.totalEmails || 0} email${d.totalEmails === 1 ? '' : 's'}, ${d.clickCount || 0} link click${d.clickCount === 1 ? '' : 's'}, ${d.totalAttachments || 0} attachment${d.totalAttachments === 1 ? '' : 's'}`;
     }
     if (el.digestStatusBadge) {
       el.digestStatusBadge.textContent = `${d.totalEmails || 0} in 15d Slab`;

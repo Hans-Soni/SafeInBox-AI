@@ -28,6 +28,7 @@ const DATA_RETENTION_MS = 30 * 24 * 60 * 60 * 1000; // 30 days in milliseconds (
 const DIGEST_RECORDS_KEY = "safeinbox_15day_email_records";
 const DIGEST_LAST_SENT_KEY = "safeinbox_15day_last_dispatch";
 const DIGEST_HISTORY_KEY = "safeinbox_15day_history";
+const DIGEST_ATTACHMENTS_KEY = "safeinbox_attachment_actions";
 
 const pendingInferences = new Map();
 const inFlightScans = new Map();
@@ -1323,7 +1324,7 @@ function escapeHtmlDigest(str) {
     .replace(/'/g, "&#39;");
 }
 
-function generateLocalDigestHtml(userEmail, userName, periodStart, periodEnd, records, urlClicks = [], userIndexId = null) {
+function generateLocalDigestHtml(userEmail, userName, periodStart, periodEnd, records, urlClicks = [], userIndexId = null, attachmentActions = []) {
   const safeEmail = escapeHtmlDigest(userEmail || "user@safeinbox.local");
   const safeName = escapeHtmlDigest(userName || "SafeInbox User");
   const safeIndexId = escapeHtmlDigest(userIndexId || ("SAFE-IDX-" + (safeEmail.replace(/[^a-zA-Z0-9]/g, "").slice(0, 12).toUpperCase().padEnd(12, "0"))));
@@ -1366,6 +1367,38 @@ function generateLocalDigestHtml(userEmail, userName, periodStart, periodEnd, re
   });
 
   const totalClicks = aggregatedClicks.length;
+  const attachmentsList = Array.isArray(attachmentActions) ? attachmentActions : [];
+  const totalAttachments = attachmentsList.length;
+
+  let attachmentsHtml = "";
+  if (totalAttachments === 0) {
+    attachmentsHtml = `
+      <div style="background:#0f172a;border:1px solid #1e293b;border-radius:10px;padding:18px;text-align:center;color:#94a3b8;font-size:13px;">
+        No attachments were scanned, opened, or downloaded during this 15-day audit period.
+      </div>
+    `;
+  } else {
+    attachmentsList.forEach((att) => {
+      const score = Math.round(att.risk_score || 0);
+      const isRisky = score >= 35 || ["MEDIUM", "HIGH", "CRITICAL"].includes(String(att.risk_level || "").toUpperCase());
+      const badgeColor = score >= 60 ? "#ef4444" : (isRisky ? "#f59e0b" : "#10b981");
+      const actionLabel = escapeHtmlDigest(String(att.action_type || "scanned").toUpperCase());
+      const fname = escapeHtmlDigest(att.filename || "attachment");
+      const vectors = Array.isArray(att.threat_vectors) && att.threat_vectors.length > 0
+        ? ` &bull; <span style="color:#fca5a5;">${escapeHtmlDigest(att.threat_vectors.join(", "))}</span>`
+        : "";
+      const tsStr = escapeHtmlDigest(att.clicked_at || (att.timestamp ? new Date(att.timestamp).toISOString() : ""));
+      attachmentsHtml += `
+        <div style="background:#0f172a;border:1px solid ${isRisky ? "#991b1b" : "#1e293b"};border-radius:8px;padding:10px 14px;margin-bottom:8px;font-size:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <span style="font-family:monospace;color:#f8fafc;font-weight:bold;word-break:break-all;">📎 ${fname}</span>
+            <span style="color:${badgeColor};font-weight:bold;white-space:nowrap;">${actionLabel} &bull; Risk: ${score}/100</span>
+          </div>
+          <div style="color:#94a3b8;font-size:11px;margin-top:4px;">${tsStr}${vectors}</div>
+        </div>
+      `;
+    });
+  }
 
   let cardsHtml = "";
   if (records.length === 0) {
@@ -1542,19 +1575,24 @@ function generateLocalDigestHtml(userEmail, userName, periodStart, periodEnd, re
                     <div style="font-size:11px;color:#94a3b8;margin-top:2px;">Emails Audited</div>
                   </td>
                   <td width="3%"></td>
-                  <td width="23%" style="background:#0f172a;border:1px solid #065f46;border-radius:8px;padding:14px;text-align:center;">
+                  <td width="22%" style="background:#0f172a;border:1px solid #065f46;border-radius:8px;padding:14px;text-align:center;">
                     <div style="font-size:20px;font-weight:bold;color:#10b981;">${safeCount}</div>
                     <div style="font-size:11px;color:#94a3b8;margin-top:2px;">Safe Emails</div>
                   </td>
-                  <td width="3%"></td>
-                  <td width="23%" style="background:#0f172a;border:1px solid #991b1b;border-radius:8px;padding:14px;text-align:center;">
+                  <td width="2%"></td>
+                  <td width="22%" style="background:#0f172a;border:1px solid #991b1b;border-radius:8px;padding:14px;text-align:center;">
                     <div style="font-size:20px;font-weight:bold;color:#ef4444;">${threatCount}</div>
                     <div style="font-size:11px;color:#94a3b8;margin-top:2px;">Threats Flagged</div>
                   </td>
-                  <td width="3%"></td>
-                  <td width="24%" style="background:#0f172a;border:1px solid #1e293b;border-radius:8px;padding:14px;text-align:center;">
+                  <td width="2%"></td>
+                  <td width="22%" style="background:#0f172a;border:1px solid #1e293b;border-radius:8px;padding:14px;text-align:center;">
                     <div style="font-size:20px;font-weight:bold;color:#38bdf8;">${totalClicks}</div>
                     <div style="font-size:11px;color:#94a3b8;margin-top:2px;">URL Clicks</div>
+                  </td>
+                  <td width="2%"></td>
+                  <td width="22%" style="background:#0f172a;border:1px solid #1e293b;border-radius:8px;padding:14px;text-align:center;">
+                    <div style="font-size:20px;font-weight:bold;color:#FFA586;">${totalAttachments}</div>
+                    <div style="font-size:11px;color:#94a3b8;margin-top:2px;">Attachments</div>
                   </td>
                 </tr>
               </table>
@@ -1570,6 +1608,12 @@ function generateLocalDigestHtml(userEmail, userName, periodStart, periodEnd, re
                 🔗 15-Day Webmail URL Click Audit Trail (${totalClicks})
               </div>
               ${urlClicksHtml}
+
+              <!-- Section 3: Attachment Scans, Opens & Downloads -->
+              <div style="font-size:16px;font-weight:bold;color:#f8fafc;margin-top:24px;margin-bottom:14px;display:flex;align-items:center;">
+                📎 15-Day Attachment Scans, Opens &amp; Downloads (${totalAttachments})
+              </div>
+              ${attachmentsHtml}
 
               <!-- Guidance Box -->
               <div style="background:#0c192c;border:1px solid #1e3a8a;border-radius:8px;padding:16px;margin-top:24px;">
@@ -1619,6 +1663,7 @@ async function get15DayDigestData() {
       DIGEST_RECORDS_KEY,
       DIGEST_LAST_SENT_KEY,
       "webmail_url_clicks",
+      DIGEST_ATTACHMENTS_KEY,
       "safeinbox_auth",
       "safeinbox_user_session"
     ], (res) => {
@@ -1701,6 +1746,14 @@ async function get15DayDigestData() {
 
       const clickCount = unifiedClicks.length;
 
+      // Aggregate all attachment scans, opens, and downloads within the 15-day window
+      const rawAttachments = Array.isArray(res && res[DIGEST_ATTACHMENTS_KEY]) ? res[DIGEST_ATTACHMENTS_KEY] : [];
+      const attachmentActions = rawAttachments.filter(a => {
+        const ts = typeof a.timestamp === "number" ? a.timestamp : Date.parse(a.clicked_at || "");
+        return isNaN(ts) || ts >= cutoff;
+      });
+      const totalAttachments = attachmentActions.length;
+
       resolve({
         userEmail,
         userIndexId,
@@ -1711,9 +1764,11 @@ async function get15DayDigestData() {
         totalEmails: records.length,
         threatCount,
         clickCount,
+        totalAttachments,
         nextDispatchDue: lastSent + DIGEST_INTERVAL_MS,
         records,
-        urlClicks: unifiedClicks
+        urlClicks: unifiedClicks,
+        attachmentActions
       });
     });
   });
@@ -1729,7 +1784,8 @@ async function preview15DayDigest(targetEmail = null) {
     data.periodEnd,
     data.records,
     data.urlClicks,
-    data.userIndexId
+    data.userIndexId,
+    data.attachmentActions
   );
   return {
     userEmail: effectiveEmail,
@@ -1738,6 +1794,7 @@ async function preview15DayDigest(targetEmail = null) {
     totalEmails: data.totalEmails,
     threatCount: data.threatCount,
     clickCount: data.clickCount,
+    totalAttachments: data.totalAttachments,
     html
   };
 }
@@ -1787,6 +1844,7 @@ async function dispatch15DayDigestNow({ force = false, targetEmail = null, isAut
     period_end: data.periodEnd,
     records: data.records,
     url_clicks: data.urlClicks,
+    attachment_actions: data.attachmentActions || [],
     is_encrypted: isEncrypted,
     encrypted_payload: encryptedDigestPayload
   };
@@ -1841,23 +1899,29 @@ async function dispatch15DayDigestNow({ force = false, targetEmail = null, isAut
       data.periodEnd,
       data.records,
       data.urlClicks,
-      data.userIndexId
+      data.userIndexId,
+      data.attachmentActions
     );
   }
 
-  // 30-Day Local Storage Retention Purge: save all data for 30 days and remove only records/clicks older than 30 days
+  // 30-Day Local Storage Retention Purge: save all data for 30 days and remove only records/clicks/attachments older than 30 days
   const retentionCutoff = Date.now() - DATA_RETENTION_MS;
 
   // Update last sent time and dispatch history while preserving days 1..30 locally
   await new Promise(r => {
-    chrome.storage.local.get([DIGEST_HISTORY_KEY, DIGEST_RECORDS_KEY, "webmail_url_clicks"], (histRes) => {
+    chrome.storage.local.get([DIGEST_HISTORY_KEY, DIGEST_RECORDS_KEY, "webmail_url_clicks", DIGEST_ATTACHMENTS_KEY], (histRes) => {
       const history = Array.isArray(histRes && histRes[DIGEST_HISTORY_KEY]) ? histRes[DIGEST_HISTORY_KEY] : [];
       const allRecords = Array.isArray(histRes && histRes[DIGEST_RECORDS_KEY]) ? histRes[DIGEST_RECORDS_KEY] : data.records;
       const allClicks = Array.isArray(histRes && histRes["webmail_url_clicks"]) ? histRes["webmail_url_clicks"] : (data.urlClicks || []);
+      const allAttachments = Array.isArray(histRes && histRes[DIGEST_ATTACHMENTS_KEY]) ? histRes[DIGEST_ATTACHMENTS_KEY] : (data.attachmentActions || []);
 
       const prunedRecords = allRecords.filter(rec => (rec.timestamp || Date.now()) >= retentionCutoff);
       const prunedClicks = allClicks.filter(c => {
         const ts = typeof c.timestamp === "number" ? c.timestamp : Date.parse(c.timestamp);
+        return isNaN(ts) || ts >= retentionCutoff;
+      });
+      const prunedAttachments = allAttachments.filter(a => {
+        const ts = typeof a.timestamp === "number" ? a.timestamp : Date.parse(a.clicked_at || "");
         return isNaN(ts) || ts >= retentionCutoff;
       });
 
@@ -1869,6 +1933,7 @@ async function dispatch15DayDigestNow({ force = false, targetEmail = null, isAut
         total_emails: data.totalEmails,
         threat_count: data.threatCount,
         click_count: data.clickCount,
+        total_attachments: data.totalAttachments || 0,
         purged_records: purgedCount,
         dispatch_mode: dispatchMode,
         delivery_note: deliveryNote
@@ -1878,7 +1943,8 @@ async function dispatch15DayDigestNow({ force = false, targetEmail = null, isAut
         [DIGEST_LAST_SENT_KEY]: Date.now(),
         [DIGEST_HISTORY_KEY]: trimmedHistory,
         [DIGEST_RECORDS_KEY]: prunedRecords,
-        "webmail_url_clicks": prunedClicks
+        "webmail_url_clicks": prunedClicks,
+        [DIGEST_ATTACHMENTS_KEY]: prunedAttachments
       }, r);
     });
   });
@@ -1890,6 +1956,7 @@ async function dispatch15DayDigestNow({ force = false, targetEmail = null, isAut
     total_emails: data.totalEmails,
     threats_detected: data.threatCount,
     total_clicks: data.clickCount,
+    total_attachments: data.totalAttachments || 0,
     purged_records: purgedCount,
     dispatch_mode: dispatchMode,
     delivery_note: deliveryNote,

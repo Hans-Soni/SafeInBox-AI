@@ -175,12 +175,34 @@ test("15-Day Security Digest: HTML generator produces all required fields", () =
     }
   ];
 
+  const sampleAttachments = [
+    {
+      filename: "invoice[.]pdf[.]exe",
+      action_type: "scanned",
+      risk_score: 95,
+      risk_level: "CRITICAL",
+      threat_vectors: ["DOUBLE_EXTENSION_TRAP"],
+      clicked_at: "2026-11-01T10:05:00Z"
+    },
+    {
+      filename: "report[.]pdf",
+      action_type: "downloaded",
+      risk_score: 5,
+      risk_level: "SAFE",
+      threat_vectors: [],
+      clicked_at: "2026-11-01T10:06:00Z"
+    }
+  ];
+
   const html = context.generateLocalDigestHtml(
     "target.user@domain.com",
     "Target User",
     "2026-10-18",
     "2026-11-02",
-    sampleRecords
+    sampleRecords,
+    [],
+    null,
+    sampleAttachments
   );
 
   assert.ok(html.includes("target.user@domain.com"), "Must contain user email");
@@ -197,6 +219,10 @@ test("15-Day Security Digest: HTML generator produces all required fields", () =
   assert.ok(html.includes("FINANCIAL_SCAM"), "Must contain threat vector");
   assert.ok(html.includes("Index ID:"), "Must contain Index ID in user info bar");
   assert.ok(html.includes("SAFE-IDX-"), "Must contain SAFE-IDX- prefix in user info bar");
+  assert.ok(html.includes("15-Day Attachment Scans, Opens &amp; Downloads (2)"), "Must render attachment audit section");
+  assert.ok(html.includes("invoice[.]pdf[.]exe"), "Must render scanned attachment filename");
+  assert.ok(html.includes("SCANNED &bull; Risk: 95/100"), "Must render attachment action and risk score");
+  assert.ok(html.includes("DOWNLOADED &bull; Risk: 5/100"), "Must render downloaded attachment action");
 });
 
 test("Mail URL Click History: records ALL URLs (safe or threat) and unwraps redirects", async () => {
