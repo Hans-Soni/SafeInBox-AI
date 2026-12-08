@@ -78,9 +78,19 @@ class SecurityTransportMiddleware(BaseHTTPMiddleware):
         return response
 
 
+async def _bg_init_db() -> None:
+    """Initialize DB schema in background on production cold start so PORT 8080 binds immediately."""
+    import logging
+    try:
+        await init_db()
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Background init_db warning: %s", exc)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Startup and shutdown lifecycle handler."""
+    import asyncio
     if settings.ENVIRONMENT.lower() == "production":
         if (
             not settings.SECRET_KEY
@@ -90,8 +100,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             raise RuntimeError("SECURITY VIOLATION: Default or weak SECRET_KEY is not permitted in production.")
         if settings.APPS_SCRIPT_SECRET == "safeinbox_secret_key":
             raise RuntimeError("SECURITY VIOLATION: Default APPS_SCRIPT_SECRET is not permitted in production.")
-    # Initialize database tables
-    await init_db()
+        asyncio.create_task(_bg_init_db())
+    else:
+        await init_db()
     yield
 
 

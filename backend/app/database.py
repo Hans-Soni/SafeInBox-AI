@@ -31,6 +31,7 @@ else:
     engine_kwargs["connect_args"] = {
         "statement_cache_size": 0,
         "prepared_statement_cache_size": 0,
+        "timeout": 10,
     }
 
 engine = create_async_engine(
