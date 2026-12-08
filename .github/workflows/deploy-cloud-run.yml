@@ -84,6 +84,7 @@ jobs:
           secrets: |
             DATABASE_URL=SAFEINBOX_DATABASE_URL:latest
             SECRET_KEY=SAFEINBOX_SECRET_KEY:latest
+            APPS_SCRIPT_URL=SAFEINBOX_APPS_SCRIPT_URL:latest
             APPS_SCRIPT_SECRET=SAFEINBOX_APPS_SCRIPT_SECRET:latest
 
       - name: Verify Service Health

@@ -41,6 +41,14 @@
 
 ## Change log
 
+### 2026-12-08 — Google Cloud Run Deployment Readiness (`backend/Dockerfile`, `.github/workflows/deploy-cloud-run.yml`)
+
+- **Cloud Run Container & CI/CD Alignment**:
+  - Updated `backend/Dockerfile` to run `--workers 1` on `uvicorn` so in-memory rate limits (`ddos_limiter`, `auth_limiter`), JWT revocation sets, and LRU caches remain consistent per 512Mi Cloud Run container instance.
+  - Added `APPS_SCRIPT_URL=SAFEINBOX_APPS_SCRIPT_URL:latest` to `.github/workflows/deploy-cloud-run.yml` secrets alongside `SAFEINBOX_DATABASE_URL`, `SAFEINBOX_SECRET_KEY`, and `SAFEINBOX_APPS_SCRIPT_SECRET`.
+- **Validation Performed**:
+  - `.\.venv\Scripts\python.exe -m pytest backend/tests -v`: **107 passed, 0 failed** in 38.29s.
+
 ### 2026-12-08 — v1.0.1 Final Cross-Check, Version Alignment & Security Verification (`extension/`, `docs/`, `backend/`)
 
 - **Version Alignment & Link Hardening**:
