@@ -41,6 +41,16 @@
 
 ## Change log
 
+### 2026-12-16 — GitHub Pages Manual Download & Setup Website (`docs/`, `.gitignore`)
+
+- **Public Welcome, Manual Download & Setup Site (`docs/index.html`, `docs/assets/site.css`, `docs/assets/icon48.png`, `docs/assets/icon128.png`)**:
+  - Replaced the minimal `docs/index.html` landing page with a full Welcome, Feature Overview, Zero-Leak Privacy, and Manual Installation website modeled after `extension/welcome.html`.
+  - Added interactive browser tabs (Google Chrome `chrome://extensions`, Microsoft Edge `edge://extensions`, Brave `brave://extensions`) with copyable extension page URLs and step-by-step unpacked installation instructions, plus developer source setup (`git clone` + `npm install`).
+- **Packaged Extension Download (`docs/downloads/safeinbox-ai-extension-v1.0.1.zip`, `.gitignore`)**:
+  - Copied `dist/safeinbox-ai-extension-v1.0.1.zip` into `docs/downloads/safeinbox-ai-extension-v1.0.1.zip` and added `!docs/downloads/*.zip` in `.gitignore` so the direct ZIP download works on GitHub Pages.
+- **Validation Performed**:
+  - Verified all relative asset, download, and privacy links exist inside `docs/` (`assets/site.css`, `assets/icon48.png`, `downloads/safeinbox-ai-extension-v1.0.1.zip`, `privacy.html`).
+
 ### 2026-12-09 — Attachment Scans, Opens & Downloads in Preview & 15-Day Digest (`extension/src/`, `backend/app/services/digest_service.py`)
 
 - **Local 30-Day Attachment Audit Trail (`extension/src/utils/activityTracker.js`, `extension/src/content/contentScript.js`)**:
