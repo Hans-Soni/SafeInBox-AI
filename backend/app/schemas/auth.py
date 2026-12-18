@@ -2,6 +2,7 @@
 
 from datetime import datetime
 import re
+from typing import Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 # Strict RFC 5322 compliant regex:
@@ -345,4 +346,78 @@ class OTPVerifyRequest(BaseModel):
         if not re.match(r"^\d{6}$", clean):
             raise ValueError("Verification code must be exactly 6 digits.")
         return clean
+
+
+def _validate_clean_email(value: str) -> str:
+    clean = value.strip().lower()
+    if len(clean) > 255 or ".." in clean or not EMAIL_REGEX.match(clean):
+        raise ValueError("Invalid email format.")
+    if any(c in clean for c in ["'", '"', ";", "--", "/*", "*/", "\x00"]):
+        raise ValueError("Email contains disallowed characters.")
+    return clean
+
+
+class GoogleOTPRequest(BaseModel):
+    """Initiate Google Sign-In or Sign-Up with strict 2-minute email OTP verification."""
+
+    email: Optional[str] = Field(default=None, max_length=255, description="Google account email")
+    id_token: Optional[str] = Field(default=None, max_length=4096, description="Google OAuth ID token")
+    access_token: Optional[str] = Field(default=None, max_length=4096, description="Google OAuth access token")
+    full_name: Optional[str] = Field(default=None, max_length=120)
+    intent: str = Field(default="auto", description="signin, signup, or auto")
+    terms_agreed: bool = False
+    terms_version: str = Field(default="1.0.0", max_length=32)
+    mac_address: Optional[str] = Field(default=None, max_length=64)
+
+    @field_validator("email")
+    @classmethod
+    def validate_optional_email(cls, value: Optional[str]) -> Optional[str]:
+        if value is None or not value.strip():
+            return None
+        return _validate_clean_email(value)
+
+    @field_validator("intent")
+    @classmethod
+    def validate_intent(cls, value: str) -> str:
+        clean = value.strip().lower()
+        if clean not in {"signin", "signup", "auto"}:
+            raise ValueError("intent must be 'signin', 'signup', or 'auto'.")
+        return clean
+
+
+class GoogleOTPResendRequest(BaseModel):
+    """Resend 2-minute OTP for a pending Google Sign-In or Sign-Up."""
+
+    email: str = Field(..., max_length=255)
+    intent: str = Field(default="auto")
+
+    @field_validator("email")
+    @classmethod
+    def validate_email_format(cls, value: str) -> str:
+        return _validate_clean_email(value)
+
+
+class GoogleOTPVerifyRequest(BaseModel):
+    """Verify 6-digit OTP within 2 minutes to complete Google Sign-In or Sign-Up."""
+
+    email: str = Field(..., max_length=255)
+    otp: str = Field(..., min_length=6, max_length=6)
+    intent: str = Field(default="auto")
+    terms_agreed: bool = False
+    terms_version: str = Field(default="1.0.0", max_length=32)
+    mac_address: Optional[str] = Field(default=None, max_length=64)
+
+    @field_validator("email")
+    @classmethod
+    def validate_email_format(cls, value: str) -> str:
+        return _validate_clean_email(value)
+
+    @field_validator("otp")
+    @classmethod
+    def validate_otp_format(cls, value: str) -> str:
+        clean = value.strip()
+        if not re.match(r"^\d{6}$", clean):
+            raise ValueError("Verification code must be exactly 6 digits.")
+        return clean
+
 

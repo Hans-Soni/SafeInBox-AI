@@ -1,16 +1,22 @@
 """Authentication endpoints for User Sign Up, Sign In, Password Rotation, and Session Validation."""
 
+import secrets
 from datetime import datetime, timedelta, timezone
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+import httpx
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.database import get_db
 from app.models.digest import SecurityDigestLog
 from app.models.threat import ScanAuditLog, ThreatURL, UrlClickLog
 from app.models.user import EmailOTPVerification, TermsConsent, User, generate_user_index_id
 from app.schemas.auth import (
+    GoogleOTPRequest,
+    GoogleOTPResendRequest,
+    GoogleOTPVerifyRequest,
     OTPRequestResponse,
     OTPResendRequest,
     OTPVerifyRequest,
@@ -321,6 +327,7 @@ async def sign_up(
 async def request_signup_otp(
     payload: UserSignUp,
     request: Request,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db)
 ) -> OTPRequestResponse:
     """
@@ -416,8 +423,8 @@ async def request_signup_otp(
         now=now,
     )
 
-    # Dispatch email
-    _, msg, delivery_mode = await dispatch_otp_email(
+    delivery_mode = _schedule_otp_dispatch(
+        background_tasks=background_tasks,
         recipient_email=payload.email,
         recipient_name=payload.full_name,
         otp_code=raw_otp,
@@ -448,6 +455,7 @@ async def request_signup_otp(
 async def resend_signup_otp(
     payload: OTPResendRequest,
     request: Request,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db)
 ) -> OTPRequestResponse:
     """
@@ -499,7 +507,8 @@ async def resend_signup_otp(
         now=now,
     )
 
-    _, msg, delivery_mode = await dispatch_otp_email(
+    delivery_mode = _schedule_otp_dispatch(
+        background_tasks=background_tasks,
         recipient_email=payload.email,
         recipient_name=recipient_name,
         otp_code=raw_otp,
@@ -715,6 +724,7 @@ async def verify_signup_otp(
 async def request_signin_otp(
     payload: UserSignIn,
     request: Request,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db)
 ) -> OTPRequestResponse:
     """
@@ -789,7 +799,8 @@ async def request_signin_otp(
         now=now,
     )
 
-    _, msg, delivery_mode = await dispatch_otp_email(
+    delivery_mode = _schedule_otp_dispatch(
+        background_tasks=background_tasks,
         recipient_email=user.email,
         recipient_name=user.full_name,
         otp_code=raw_otp,
@@ -822,6 +833,7 @@ async def request_signin_otp(
 async def resend_signin_otp(
     payload: OTPResendRequest,
     request: Request,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db)
 ) -> OTPRequestResponse:
     """Resend a new 6-digit OTP code for sign-in verification enforcing 60s cooldown."""
@@ -857,7 +869,8 @@ async def resend_signin_otp(
         now=now,
     )
 
-    _, msg, delivery_mode = await dispatch_otp_email(
+    delivery_mode = _schedule_otp_dispatch(
+        background_tasks=background_tasks,
         recipient_email=payload.email,
         recipient_name=None,
         otp_code=raw_otp,
@@ -1205,6 +1218,7 @@ async def sign_in(
 async def request_password_change_otp(
     payload: PasswordChangeRequest,
     request: Request,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ) -> OTPRequestResponse:
@@ -1280,7 +1294,8 @@ async def request_password_change_otp(
     db.add(otp_record)
     await db.commit()
 
-    _, msg, delivery_mode = await dispatch_otp_email(
+    delivery_mode = _schedule_otp_dispatch(
+        background_tasks=background_tasks,
         recipient_email=current_user.email,
         recipient_name=current_user.full_name,
         otp_code=raw_otp,
@@ -1696,6 +1711,7 @@ async def _replace_otp_record(
     salt: str,
     pending_data: dict,
     now: datetime,
+    expires_seconds: int = 600,
 ) -> EmailOTPVerification:
     """Delete any existing OTP records for this email and insert a fresh one in a single transaction."""
     await db.execute(delete(EmailOTPVerification).where(EmailOTPVerification.email == email))
@@ -1706,12 +1722,350 @@ async def _replace_otp_record(
         pending_data=pending_data,
         attempts_left=3,
         resend_available_at=now + timedelta(seconds=60),
-        expires_at=now + timedelta(minutes=10),
+        expires_at=now + timedelta(seconds=expires_seconds),
         created_at=now,
     )
     db.add(new_record)
     await db.commit()
     return new_record
+
+
+async def _resolve_google_identity(payload: GoogleOTPRequest) -> tuple[str, str | None, bool]:
+    """
+    Resolve and verify Google account email & name from id_token, access_token, or fallback email.
+    Returns (email, full_name, oauth_verified).
+    """
+    if payload.id_token:
+        async with httpx.AsyncClient(timeout=6.0) as client:
+            resp = await client.get(
+                "https://oauth2.googleapis.com/tokeninfo",
+                params={"id_token": payload.id_token},
+            )
+        if resp.status_code != 200:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired Google ID token.")
+        info = resp.json()
+        if str(info.get("email_verified", "")).lower() != "true":
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Google account email is not verified.")
+        if settings.GOOGLE_CLIENT_ID and info.get("aud") != settings.GOOGLE_CLIENT_ID:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Google token audience mismatch.")
+        g_email = str(info.get("email", "")).strip().lower()
+        if not g_email:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Google token did not include an email.")
+        return g_email, info.get("name") or payload.full_name, True
+
+    if payload.access_token:
+        async with httpx.AsyncClient(timeout=6.0) as client:
+            resp = await client.get(
+                "https://www.googleapis.com/oauth2/v3/userinfo",
+                headers={"Authorization": f"Bearer {payload.access_token}"},
+            )
+        if resp.status_code != 200:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired Google access token.")
+        info = resp.json()
+        if not info.get("email_verified"):
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Google account email is not verified.")
+        g_email = str(info.get("email", "")).strip().lower()
+        if not g_email:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Google userinfo did not include an email.")
+        return g_email, info.get("name") or payload.full_name, True
+
+    if not payload.email:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Provide a Google email or OAuth token.")
+    return payload.email, payload.full_name, False
+
+
+def _schedule_otp_dispatch(
+    background_tasks: BackgroundTasks,
+    recipient_email: str,
+    recipient_name: str | None,
+    otp_code: str,
+    expires_minutes: int = 10,
+    purpose: str = "signup",
+) -> str:
+    """Queue OTP email delivery in background so auth endpoints return immediately without buffering."""
+    delivery_mode = "apps_script" if settings.APPS_SCRIPT_URL else ("smtp" if settings.SMTP_HOST else "simulated_preview")
+    background_tasks.add_task(
+        dispatch_otp_email,
+        recipient_email=recipient_email,
+        recipient_name=recipient_name,
+        otp_code=otp_code,
+        expires_minutes=expires_minutes,
+        purpose=purpose,
+    )
+    return delivery_mode
+
+
+@router.post("/google/request-otp", response_model=OTPRequestResponse)
+async def request_google_otp(
+    payload: GoogleOTPRequest,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+) -> OTPRequestResponse:
+    """Connect Google account and send a strict 2-minute OTP to that email for sign-in or sign-up."""
+    ip = get_client_ip(request)
+    ua = request.headers.get("user-agent", "unknown")[:255]
+    enforce_rate_limit(f"google_req_ip:{ip}", max_attempts=12, window_seconds=300)
+
+    email, full_name, oauth_verified = await _resolve_google_identity(payload)
+    enforce_rate_limit(f"google_req_email:{email}", max_attempts=5, window_seconds=300)
+
+    existing_res = await db.execute(select(User).where(User.email == email))
+    existing_user = existing_res.scalar_one_or_none()
+
+    if payload.intent == "signup" and existing_user is not None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="An account with this Google email already exists. Please sign in instead.",
+        )
+    if payload.intent == "signin" and existing_user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No account found for this Google email. Please sign up first.",
+        )
+    if existing_user is not None and not existing_user.is_active:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This account is deactivated.")
+
+    resolved_intent = "signin" if existing_user is not None else "signup"
+    resolved_name = full_name or (existing_user.full_name if existing_user else email.split("@")[0])
+
+    now = utcnow()
+    otp_code = generate_otp()
+    salt = generate_otp_salt()
+    otp_hashed = hash_otp(otp_code, salt)
+    expiry_secs = int(settings.GOOGLE_OTP_EXPIRY_SECONDS or 120)
+
+    await _replace_otp_record(
+        db=db,
+        email=email,
+        otp_hashed=otp_hashed,
+        salt=salt,
+        pending_data={
+            "purpose": "google_auth",
+            "intent": resolved_intent,
+            "full_name": resolved_name,
+            "oauth_verified": oauth_verified,
+            "terms_agreed": bool(payload.terms_agreed),
+            "terms_version": payload.terms_version or "1.0.0",
+            "mac_address": payload.mac_address,
+        },
+        now=now,
+        expires_seconds=expiry_secs,
+    )
+
+    delivery_mode = _schedule_otp_dispatch(
+        background_tasks=background_tasks,
+        recipient_email=email,
+        recipient_name=resolved_name,
+        otp_code=otp_code,
+        expires_minutes=max(1, expiry_secs // 60),
+        purpose="google_auth",
+    )
+
+    emit_security_audit_log(
+        event_type="AUTH_GOOGLE_OTP_SENT",
+        outcome="OTP_DISPATCHED",
+        email=email,
+        ip_address=ip,
+        user_agent=ua,
+        details={"intent": resolved_intent, "oauth_verified": oauth_verified, "expires_seconds": expiry_secs},
+    )
+
+    return OTPRequestResponse(
+        success=True,
+        email=email,
+        message=f"6-digit verification code sent to {email}. Verify within 2 minutes to complete Google {resolved_intent}.",
+        requires_otp=True,
+        purpose="google_auth",
+        expires_in_seconds=expiry_secs,
+        resend_cooldown_seconds=60,
+        delivery_mode=delivery_mode,
+    )
+
+
+@router.post("/google/resend-otp", response_model=OTPRequestResponse)
+async def resend_google_otp(
+    payload: GoogleOTPResendRequest,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+) -> OTPRequestResponse:
+    """Clear old Google OTP and issue a fresh 2-minute OTP for the same email."""
+    ip = get_client_ip(request)
+    enforce_rate_limit(f"google_resend_ip:{ip}", max_attempts=10, window_seconds=300)
+    enforce_rate_limit(f"google_resend_email:{payload.email}", max_attempts=5, window_seconds=300)
+
+    existing_otp_res = await db.execute(select(EmailOTPVerification).where(EmailOTPVerification.email == payload.email))
+    existing_otp = existing_otp_res.scalar_one_or_none()
+    if not existing_otp or existing_otp.pending_data.get("purpose") != "google_auth":
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No pending Google verification found. Please click Continue with Google again.")
+
+    now = utcnow()
+    resend_at = _as_utc(existing_otp.resend_available_at)
+    if now < resend_at:
+        rem = max(1, int((resend_at - now).total_seconds()))
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Please wait {rem} seconds before requesting a new code.",
+            headers={"Retry-After": str(rem)},
+        )
+
+    otp_code = generate_otp()
+    salt = generate_otp_salt()
+    otp_hashed = hash_otp(otp_code, salt)
+    expiry_secs = int(settings.GOOGLE_OTP_EXPIRY_SECONDS or 120)
+    pending_data = dict(existing_otp.pending_data or {})
+
+    await _replace_otp_record(
+        db=db,
+        email=payload.email,
+        otp_hashed=otp_hashed,
+        salt=salt,
+        pending_data=pending_data,
+        now=now,
+        expires_seconds=expiry_secs,
+    )
+
+    delivery_mode = _schedule_otp_dispatch(
+        background_tasks=background_tasks,
+        recipient_email=payload.email,
+        recipient_name=pending_data.get("full_name"),
+        otp_code=otp_code,
+        expires_minutes=max(1, expiry_secs // 60),
+        purpose="google_auth",
+    )
+
+    return OTPRequestResponse(
+        success=True,
+        email=payload.email,
+        message=f"A fresh 6-digit verification code has been sent to {payload.email} (valid for 2 minutes).",
+        requires_otp=True,
+        purpose="google_auth",
+        expires_in_seconds=expiry_secs,
+        resend_cooldown_seconds=60,
+        delivery_mode=delivery_mode,
+    )
+
+
+@router.post("/google/verify-otp", response_model=TokenResponse)
+async def verify_google_otp(
+    payload: GoogleOTPVerifyRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> TokenResponse:
+    """Verify Google email OTP strictly within 2 minutes; otherwise reject signup/login."""
+    ip = get_client_ip(request)
+    ua = request.headers.get("user-agent", "unknown")[:255]
+    enforce_rate_limit(f"verify_google_otp_ip:{ip}", max_attempts=15, window_seconds=300)
+    enforce_rate_limit(f"verify_google_otp_email:{payload.email}", max_attempts=8, window_seconds=300)
+
+    otp_res = await db.execute(select(EmailOTPVerification).where(EmailOTPVerification.email == payload.email))
+    otp_record = otp_res.scalar_one_or_none()
+    if not otp_record or otp_record.pending_data.get("purpose") != "google_auth":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No pending Google verification found. Request a new code.")
+
+    now = utcnow()
+    if now > _as_utc(otp_record.expires_at):
+        await cleanup_otp_record(db, email=payload.email, record=otp_record)
+        emit_security_audit_log(
+            event_type="AUTH_GOOGLE_OTP_EXPIRED",
+            outcome="REJECTED",
+            email=payload.email,
+            ip_address=ip,
+            user_agent=ua,
+            details={"reason": "Exceeded 2-minute OTP window"},
+            severity="WARNING",
+        )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="OTP verification timed out (2-minute limit exceeded). Google sign-in/sign-up rejected.",
+        )
+
+    if otp_record.attempts_left <= 0:
+        await cleanup_otp_record(db, email=payload.email, record=otp_record)
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Too many incorrect OTP attempts. Google authentication rejected.")
+
+    if not verify_otp(payload.otp, otp_record.salt, otp_record.otp_hash):
+        otp_record.attempts_left -= 1
+        await db.commit()
+        if otp_record.attempts_left <= 0:
+            await cleanup_otp_record(db, email=payload.email, record=otp_record)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid verification code. {otp_record.attempts_left} attempt(s) remaining.",
+        )
+
+    pending = dict(otp_record.pending_data or {})
+    await cleanup_otp_record(db, email=payload.email, record=otp_record)
+
+    user_res = await db.execute(select(User).where(User.email == payload.email))
+    user = user_res.scalar_one_or_none()
+
+    consent_resp = None
+    if user is None:
+        if payload.intent == "signin":
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No account found for this Google email. Please sign up first.")
+        random_secret = secrets.token_urlsafe(32) + "!A1a"
+        user = User(
+            index_id=generate_user_index_id(payload.email),
+            email=payload.email,
+            full_name=pending.get("full_name") or payload.email.split("@")[0],
+            hashed_password=hash_password(random_secret),
+            is_active=True,
+            password_changed_at=now,
+            password_history=[],
+        )
+        db.add(user)
+        try:
+            await db.commit()
+            await db.refresh(user)
+        except IntegrityError:
+            await db.rollback()
+            user_res2 = await db.execute(select(User).where(User.email == payload.email))
+            user = user_res2.scalar_one_or_none()
+            if user is None:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Could not complete Google sign-up.")
+
+        if payload.terms_agreed or pending.get("terms_agreed"):
+            consent_record = await record_terms_consent(
+                db=db,
+                email=user.email,
+                ip_address=ip,
+                mac_address=payload.mac_address or pending.get("mac_address"),
+                terms_version=payload.terms_version or pending.get("terms_version", "1.0.0"),
+                user_id=user.id,
+                user_agent=ua,
+            )
+            consent_resp = TermsConsentResponse.model_validate(consent_record)
+    else:
+        if payload.intent == "signup":
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="An account with this Google email already exists. Please sign in instead.")
+        if not user.is_active:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is deactivated.")
+        user.failed_login_attempts = 0
+        user.locked_until = None
+        await db.commit()
+
+    pwd_changed = ensure_utc(user.password_changed_at or user.created_at or now)
+    pwd_age_days = (now - pwd_changed).days
+    is_pwd_expired = (pwd_age_days >= 30)
+
+    emit_security_audit_log(
+        event_type="AUTH_GOOGLE_VERIFIED",
+        outcome="AUTHENTICATED",
+        email=user.email,
+        ip_address=ip,
+        user_agent=ua,
+        details={"user_id": user.id, "intent": pending.get("intent", "auto")},
+    )
+
+    return await issue_token_response(
+        db=db,
+        user=user,
+        consent_resp=consent_resp,
+        password_expired=is_pwd_expired,
+        password_age_days=pwd_age_days,
+    )
 
 
 @router.post("/terms-consent", response_model=TermsConsentResponse, status_code=status.HTTP_201_CREATED)

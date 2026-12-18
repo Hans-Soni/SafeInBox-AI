@@ -1,9 +1,8 @@
-# `backend/app/middleware/` — Security & Rate-Limiting Middleware
+# 🛡️ `backend/app/middleware/` — DDoS & Rate-Limiting Middleware
 
-Protects every incoming FastAPI HTTP request before it reaches application routers.
+Protects all API routes against request floods and brute-force abuse.
 
-## Files & Their Use
-
-| File | Use |
-| --- | --- |
-| `ddos_protection.py` | Implements `DDoSRateLimitMiddleware` (sliding-window IP rate limiting with spoof-resistant rightmost `X-Forwarded-For` parsing), `MaxPayloadSizeMiddleware` (rejects oversized or malformed `Content-Length` requests), and `SecurityTransportMiddleware` (enforces HTTPS/HSTS and strict CSP headers). |
+## 📄 Files
+| File | Purpose |
+| :--- | :--- |
+| `ddos_protection.py` | `DDoSRateLimiter` middleware enforcing per-IP sliding-window limits (Auth: 30/60s, Digest: 20/60s, Feedback: 30/60s, Activity: 300/60s), spoofed `X-Forwarded-For` hardening, and payload size guards. |

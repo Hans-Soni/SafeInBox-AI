@@ -27,11 +27,11 @@ test("15-Day Security Digest: sidepanel HTML contains panel, actions, and previe
 test("15-Day Security Digest: contentScript records sender, receiver, time-slab, and ML score", async () => {
   const stored = {};
   const context = {
-    document: { readyState: "loading", addEventListener() {} },
+    document: { readyState: "loading", addEventListener() { } },
     window: { location: { hostname: "mail.google.com" } },
-    MutationObserver: class { observe() {} },
+    MutationObserver: class { observe() { } },
     chrome: {
-      runtime: { onMessage: { addListener() {} } },
+      runtime: { onMessage: { addListener() { } } },
       storage: {
         local: {
           get(keys, cb) {
@@ -123,23 +123,23 @@ test("15-Day Security Digest: HTML generator produces all required fields", () =
   const swSource = fs.readFileSync(swPath, "utf8");
 
   function createEvent() {
-    return { addListener() {}, dispatch() {} };
+    return { addListener() { }, dispatch() { } };
   }
 
   const context = {
     self: {},
-    importScripts() {},
+    importScripts() { },
     chrome: {
       sidePanel: { setPanelBehavior() { return Promise.resolve(); } },
-      alarms: { get(name, cb) { if (cb) cb(null); }, create() {}, onAlarm: createEvent() },
+      alarms: { get(name, cb) { if (cb) cb(null); }, create() { }, onAlarm: createEvent() },
       runtime: {
         onInstalled: createEvent(),
         onMessage: createEvent(),
         onConnect: createEvent()
       },
-      contextMenus: { removeAll(cb) { cb(); }, create() {}, onClicked: createEvent() },
+      contextMenus: { removeAll(cb) { cb(); }, create() { }, onClicked: createEvent() },
       storage: {
-        local: { get() {}, set() {} },
+        local: { get() { }, set() { } },
         session: { get() { return Promise.resolve({}); }, set() { return Promise.resolve(); } }
       }
     },
@@ -221,18 +221,18 @@ test("15-Day Security Digest: HTML generator produces all required fields", () =
   assert.ok(html.includes("SAFE-IDX-"), "Must contain SAFE-IDX- prefix in user info bar");
   assert.ok(html.includes("15-Day Attachment Scans, Opens &amp; Downloads (2)"), "Must render attachment audit section");
   assert.ok(html.includes("invoice[.]pdf[.]exe"), "Must render scanned attachment filename");
-  assert.ok(html.includes("SCANNED &bull; Risk: 95/100"), "Must render attachment action and risk score");
-  assert.ok(html.includes("DOWNLOADED &bull; Risk: 5/100"), "Must render downloaded attachment action");
+  assert.ok(html.includes("SCANNED &bull; Safety: 5/100 (Risk: 95/100)"), "Must render attachment action, safety score, and risk score");
+  assert.ok(html.includes("DOWNLOADED &bull; Safety: 95/100 (Risk: 5/100)"), "Must render downloaded attachment action and safety score");
 });
 
 test("Mail URL Click History: records ALL URLs (safe or threat) and unwraps redirects", async () => {
   const stored = {};
   const context = {
-    document: { readyState: "loading", addEventListener() {} },
+    document: { readyState: "loading", addEventListener() { } },
     window: { location: { hostname: "mail.google.com" } },
-    MutationObserver: class { observe() {} },
+    MutationObserver: class { observe() { } },
     chrome: {
-      runtime: { onMessage: { addListener() {} } },
+      runtime: { onMessage: { addListener() { } } },
       storage: {
         local: {
           get(keys, cb) {
@@ -300,5 +300,108 @@ test("Mail URL Click History: records ALL URLs (safe or threat) and unwraps redi
   assert.equal(clicks[1].risk_score, 92);
   assert.equal(clicks[1].risk_level, "HIGH");
   assert.equal(clicks[1].proceeded, false);
+});
+
+test("recordBrowserDownload saves safety_score, timestamp, and transfers 15-day emails, URLs, and attachments", async () => {
+  const swPath = path.join(__dirname, "../src/background/serviceWorker.js");
+  const swSource = fs.readFileSync(swPath, "utf8");
+  const SafeInboxAttachmentAnalyzer = require("../src/utils/attachmentAnalyzer.js");
+
+  const now = Date.now();
+  const stored = {
+    safeinbox_auth: { user: { email: "analyst@example.com", name: "Analyst", index_id: "idx-1" }, token: "tok-1" },
+    safeinbox_backend_url: "https://api.example.com",
+    safeinbox_15day_email_records: [
+      { sender: "billing@example.com", subject: "Monthly Invoice", composite_risk: 10, risk_level: "SAFE", timestamp: now - 1000 }
+    ],
+    webmail_url_clicks: [
+      { url: "https://example.com/invoice", defanged: "hxxps://example[.]com/invoice", risk_score: 5, risk_level: "SAFE", timestamp: new Date(now - 1000).toISOString(), proceeded: true }
+    ]
+  };
+
+  let downloadListener = null;
+  let capturedDigestBody = null;
+
+  const context = {
+    importScripts: () => { },
+    SafeInboxAttachmentAnalyzer,
+    URL, Map, Set, Math, Date, console, Promise,
+    setTimeout, clearTimeout,
+    fetch: async (url, opts) => {
+      if (String(url).includes("/api/v1/digest/send")) {
+        capturedDigestBody = JSON.parse(opts.body);
+        return { ok: true, json: async () => ({ status: "sent", html: "<html/>", purged_records: 0 }) };
+      }
+      return { ok: true, json: async () => ({}) };
+    },
+    chrome: {
+      runtime: {
+        onInstalled: { addListener() { } },
+        onConnect: { addListener() { } },
+        onMessage: { addListener() { } },
+        getURL: (p) => `chrome-extension://test/${p}`
+      },
+      contextMenus: { removeAll() { }, create() { }, onClicked: { addListener() { } } },
+      tabs: { onRemoved: { addListener() { } }, onUpdated: { addListener() { } }, query(_, cb) { cb([]); } },
+      alarms: { get(_, cb) { cb(null); }, create() { }, onAlarm: { addListener() { } } },
+      sidePanel: { setPanelBehavior: async () => { } },
+      downloads: {
+        onCreated: {
+          addListener(fn) {
+            downloadListener = fn;
+          }
+        }
+      },
+      storage: {
+        local: {
+          get(keys, cb) {
+            const out = {};
+            const arr = Array.isArray(keys) ? keys : [keys];
+            arr.forEach((k) => {
+              if (Object.hasOwn(stored, k)) out[k] = stored[k];
+            });
+            if (cb) cb(out);
+            return Promise.resolve(out);
+          },
+          set(items, cb) {
+            Object.assign(stored, items);
+            if (cb) cb();
+            return Promise.resolve();
+          }
+        }
+      }
+    }
+  };
+
+  vm.createContext(context);
+  vm.runInContext(swSource, context);
+
+  assert.equal(typeof downloadListener, "function", "chrome.downloads.onCreated listener must be registered");
+
+  const entry = await context.recordBrowserDownload({
+    filename: "C:\\Users\\Test\\Downloads\\invoice.pdf.exe",
+    url: "https://files.example.com/invoice.pdf.exe",
+    fileSize: 4096,
+    mime: "application/octet-stream",
+    startTime: new Date(now).toISOString()
+  });
+
+  assert.ok(entry, "recordBrowserDownload must return saved entry");
+  assert.equal(entry.action_type, "downloaded");
+  assert.ok(entry.risk_score >= 80, "double-extension .pdf.exe must have high risk score");
+  assert.equal(entry.safety_score, 100 - entry.risk_score);
+  assert.equal(typeof entry.timestamp, "number");
+  assert.ok(Array.isArray(stored.safeinbox_attachment_actions) && stored.safeinbox_attachment_actions.length === 1);
+
+  const res = await context.dispatch15DayDigestNow({ force: true, targetEmail: "analyst@example.com", seniorEmail: "senior@example.com" });
+  assert.equal(res.success, true);
+  assert.equal(res.senior_email, "senior@example.com");
+  assert.ok(capturedDigestBody, "15-day digest transfer must POST collected payload");
+  assert.equal(capturedDigestBody.senior_email, "senior@example.com");
+  assert.equal(capturedDigestBody.records.length, 1, "15-day email records transferred");
+  assert.equal(capturedDigestBody.url_clicks.length, 1, "15-day URL clicks transferred");
+  assert.equal(capturedDigestBody.attachment_actions.length, 1, "15-day attachment downloads transferred");
+  assert.equal(capturedDigestBody.attachment_actions[0].safety_score, entry.safety_score);
+  assert.equal(capturedDigestBody.attachment_actions[0].timestamp, entry.timestamp);
 });
 

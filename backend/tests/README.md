@@ -1,29 +1,28 @@
-# `backend/tests/` — Backend Pytest Suite
+# 🧪 `backend/tests/` — Backend Pytest Suites (109 Tests)
 
-Asynchronous `pytest` suite covering API contracts, authentication hardening, database sync, and threat engines.
+Comprehensive async pytest suites (`pytest backend/tests -v`) verifying every API endpoint, security invariant, and database workflow.
 
-## Files in This Folder
-
-| File | Purpose |
-| --- | --- |
-| `__init__.py` | Marks `tests` as a Python package. |
-| `conftest.py` | Pytest fixtures providing isolated temporary SQLite async DB sessions and `httpx.AsyncClient` test clients. |
-| `test_activity_and_ddos.py` | Tests activity compression/sync, IDOR protection, DDoS proxy-spoof resistance, payload limits, and 15-day purge. |
-| `test_api.py` | Tests health probes, `/privacy`, custom HTML/JSON 404s, URL/email scans, feedback, security headers, and HTTPS enforcement. |
-| `test_attachment_analyzer.py` | Tests Feature 6 double-extension, RTLO, executable, macro, and password-archive detection. |
-| `test_auth.py` | Tests user signup, duplicate prevention, signin, and Terms consent tracking. |
-| `test_auth_security.py` | Tests 15 enterprise auth attack vectors (brute-force, dictionary, timing, XSS, SQLi, CRLF, race conditions, OTP, password history). |
-| `test_community_intelligence.py` | Tests Tier 1 canonical skeleton hashing and Zero-PII community consensus. |
-| `test_database_sync.py` | Tests isolated schema creation and database sync for digest logs and URL clicks. |
-| `test_digest.py` | Tests 15-day digest HTML generation, DB-driven compilation, and schedule endpoints. |
-| `test_dmarc_auth_spoofing.py` | Tests Feature 3 DMARC/SPF/DKIM, display-name cloaking, lookalike domains, and Reply-To mismatch. |
-| `test_entire_system.py` | End-to-end 10-stage backend system test suite. |
-| `test_guest_and_idor_protection.py` | Tests unauthenticated guest blocking and cross-user IDOR isolation. |
-| `test_lsh_community_intelligence.py` | Tests Tier 2 MinHash/LSH shingling, band bucketing, and fuzzy phishing mutation detection. |
-| `test_manipulation_radar.py` | Tests Feature 4 manipulation radar categories across email payloads. |
-| `test_neon_connection.py` | Verifies live/configured Neon PostgreSQL connectivity and schema readiness. |
-| `test_otp_ephemeral_lifecycle.py` | Tests ephemeral OTP creation, verification, and immediate DB purge. |
-| `test_quishing_detection.py` | Tests Feature 2 QR-code quishing detection in email scan API. |
-| `test_redirect_unroller.py` | Tests Feature 5 shortlink detection, SSRF blocking, offline parameter unrolling, and cache hits. |
-| `test_refresh_token_rotation.py` | Tests single-use refresh token rotation, reuse detection, and signout revocation. |
-| `test_zk_encryption.py` | Tests Zero-Knowledge AES-256-GCM encrypted click recording and digest dispatch. |
+## 📄 Test Files
+| File | Coverage |
+| :--- | :--- |
+| `__init__.py` | Package marker. |
+| `conftest.py` | Async DB fixtures and test environment setup. |
+| `test_api.py` | Health, privacy policy, 404 page, URL/email scans, feedback, HSTS/HTTPS, and zero-leakage splits. |
+| `test_auth.py` | Password hashing, signup duplicate prevention, signin, and Terms consent logging. |
+| `test_auth_security.py` | 15+ security attack vectors (brute force, timing attacks, XSS, SQLi, CRLF, race conditions, password similarity/history). |
+| `test_otp_ephemeral_lifecycle.py` | Ephemeral OTP purge, resend replacement, and **Google 2-minute OTP accept/expiry rejection**. |
+| `test_refresh_token_rotation.py` | 15-day rotating refresh tokens, single-use enforcement, reuse family revocation, and signout. |
+| `test_activity_and_ddos.py` | Activity tracking, IDOR protection, DDoS payload/XFF limits, 30-day purge, and endpoint rate limits. |
+| `test_digest.py` | 15-day digest preview/send, DB-driven `/dispatch-due`, and **optional `senior_email` forwarding**. |
+| `test_attachment_analyzer.py` | Double-extension, RTLO, executables, disk images, macros, and archive detection. |
+| `test_dmarc_auth_spoofing.py` | DMARC/SPF/DKIM parsing, display-name traps, cousin domains, and Reply-To mismatch. |
+| `test_manipulation_radar.py` | Urgency, coercion, authority, financial lure, and credential-harvest detection. |
+| `test_quishing_detection.py` | Benign vs malicious QR code email scan detection. |
+| `test_redirect_unroller.py` | Shortlink detection, SSRF private-IP blocking, caching, and API integration. |
+| `test_community_intelligence.py` | Tier-1 Canonical Skeleton Hashing consensus. |
+| `test_lsh_community_intelligence.py` | Tier-2 MinHash/LSH fuzzy phishing mutation detection. |
+| `test_database_sync.py` | URL click & activity synchronization with PostgreSQL/SQLite. |
+| `test_entire_system.py` | 10-part full system integration suite. |
+| `test_guest_and_idor_protection.py` | Unauthenticated blocking and cross-user IDOR isolation. |
+| `test_zk_encryption.py` | Zero-knowledge encrypted click recording and digest dispatch. |
+| `test_neon_connection.py` | Live Neon PostgreSQL connectivity verification. |

@@ -1,17 +1,16 @@
-# `tools/ml_text/` — Email Text ML Training Pipeline
+# 🧠 `tools/ml_text/` — Email Text Threat CNN Training Pipeline
 
-Scripts for building the consolidated email text dataset, vocabulary, and training/exporting `extension/models/email-threat.onnx`.
+PyTorch training, WordPiece feature extraction, evaluation, and ONNX export pipeline for **`extension/models/email-threat.onnx`** (4.64 MB, 96.17% accuracy, 0.9945 ROC-AUC).
 
-## Files in This Folder
-
+## 📄 Files
 | File | Purpose |
-| --- | --- |
-| `build_master_text_dataset.py` | Consolidates and deduplicates multiple email corpora into `master_emails.bin` with strict train/val/test separation. |
-| `build_vocab.js` | Builds token-to-ID `email-vocab.json` for the email text model. |
-| `dataset.py` | PyTorch `Dataset` / DataLoader utilities for tokenized email sequences. |
-| `extract_text_features.js` | Node helper extracting normalized text tokens/features matching the runtime JS parser. |
-| `ingest_feedback.js` | Converts exported user Safe/Threat text feedback into training-ready labeled samples. |
-| `inspect_text.js` | CLI helper to inspect tokenization and heuristic output on sample email text. |
-| `model.py` | PyTorch Multi-Scale n-gram CNN + Squeeze-and-Excitation architecture for email classification. |
-| `train_master_text.py` | Trains and calibrates the production email model on `master_emails.bin` and exports `email-threat.onnx`. |
-| `train_text.py` | Baseline/experimental email text model training script. |
+| :--- | :--- |
+| `model.py` | Multi-Scale n-gram CNN (`k=2,3,4,5`) with Squeeze-and-Excitation (SE) channel attention (256 channels) and Adaptive Concat Pooling (512-dim). |
+| `dataset.py` | PyTorch binary dataset loader (`master_emails.bin`, `input_ids`, `attention_mask`, `labels`). |
+| `build_master_text_dataset.py` | Consolidates 5 email corpora + feedback into `data/processed/text/master_emails.bin` with zero-leakage hashing. |
+| `build_vocab.js` | Builds and exports the WordPiece vocabulary (`extension/models/email-vocab.json`). |
+| `extract_text_features.js` | Pre-tokenizes email corpora into binary WordPiece tensors. |
+| `ingest_feedback.js` | Incorporates verified user feedback labels into the training pipeline (separate from holdout test splits). |
+| `inspect_text.js` | CLI tool to inspect tokenized WordPiece sequences and model predictions on sample text. |
+| `train_master_text.py` | Full master training script with Focal Loss (`gamma=2.0`) and Temperature Scaling (`T=1.0656`). |
+| `train_text.py` | Stage/corpus-specific training script for iterative experiments. |

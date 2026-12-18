@@ -184,8 +184,17 @@
     signInLockoutUntil = 0;
   }
 
+  let cachedBackendUrl = "https://safeinbox-ai.onrender.com";
+  if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
+    chrome.storage.local.get(["cloudBackendUrl"], (res) => {
+      if (res && typeof res.cloudBackendUrl === "string" && res.cloudBackendUrl.trim()) {
+        cachedBackendUrl = res.cloudBackendUrl.trim().replace(/\/+$/, "");
+      }
+    });
+  }
+
   function getBackendUrl() {
-    return "https://safeinbox-ai.onrender.com";
+    return cachedBackendUrl || "https://safeinbox-ai.onrender.com";
   }
 
   async function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
@@ -326,13 +335,13 @@
       const token = stored && stored.token;
       if (token && !token.startsWith("local_token_")) {
         const baseUrl = getBackendUrl();
-        await fetch(`${baseUrl}/api/v1/auth/signout`, {
+        await fetchWithTimeout(`${baseUrl}/api/v1/auth/signout`, {
           method: "POST",
           headers: {
             "Authorization": `Bearer ${token}`,
             "Content-Type": "application/json"
           }
-        }).catch(() => {});
+        }, 4000).catch(() => {});
       }
     } catch {}
 
@@ -784,6 +793,7 @@
 
     function startOtpTimers(expiresInSec = 600, resendCooldownSec = 60) {
       stopOtpTimers();
+      if (el.btnSubmitVerifyOtp) el.btnSubmitVerifyOtp.disabled = false;
 
       let expireLeft = expiresInSec;
       function updateExpireDisplay() {
@@ -793,7 +803,12 @@
         el.otpCountdownTimer.textContent = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
         if (expireLeft <= 0) {
           clearInterval(otpCountdownInterval);
-          setStatus(el.statusOtpVerification, "Verification code has expired. Please request a new code.", "error");
+          if (pendingOtp && pendingOtp.flow === "google_auth" && el.btnSubmitVerifyOtp) {
+            el.btnSubmitVerifyOtp.disabled = true;
+            setStatus(el.statusOtpVerification, "2-minute OTP expired. Google sign-in/sign-up rejected. Request a new code.", "error");
+          } else {
+            setStatus(el.statusOtpVerification, "Verification code has expired. Please request a new code.", "error");
+          }
         }
         expireLeft--;
       }
@@ -833,7 +848,7 @@
 
       try {
         const baseUrl = getBackendUrl();
-        const resp = await fetch(`${baseUrl}/api/v1/auth/signup/request-otp`, {
+        const resp = await fetchWithTimeout(`${baseUrl}/api/v1/auth/signup/request-otp`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -844,7 +859,7 @@
             terms_version: "1.0.0",
             mac_address: macAddress
           })
-        });
+        }, 8000);
 
         const data = await resp.json().catch(() => ({}));
         if (!resp.ok) {
@@ -898,6 +913,49 @@
         return;
       }
 
+      // 0. GOOGLE AUTH 2-MIN OTP VERIFICATION FLOW
+      if (flow === "google_auth") {
+        setStatus(el.statusOtpVerification, "Verifying 2-minute Google OTP...", "info");
+        el.btnSubmitVerifyOtp.disabled = true;
+        try {
+          const baseUrl = getBackendUrl();
+          const resp = await fetchWithTimeout(`${baseUrl}/api/v1/auth/google/verify-otp`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              email,
+              otp,
+              intent: activeState.intent || "auto",
+              terms_agreed: activeState.intent === "signup",
+              terms_version: "1.0.0",
+              mac_address: activeState.macAddress || detectHardwareMac()
+            })
+          }, 8000);
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) {
+            setStatus(el.statusOtpVerification, data.detail || `Google verification rejected (HTTP ${resp.status})`, "error");
+            el.btnSubmitVerifyOtp.disabled = false;
+            return;
+          }
+          await saveAuth(data.access_token, data.user, 1296000, data.refresh_token || null);
+          stopOtpTimers();
+          clearFormInputs();
+          pendingOtp = null;
+          pendingSignUp = null;
+          setStatus(el.statusOtpVerification, "✓ Google account verified! Signed in.", "success");
+          await updateAuthUI();
+          setTimeout(() => {
+            closeModal();
+            el.btnSubmitVerifyOtp.disabled = false;
+          }, 600);
+          return;
+        } catch (err) {
+          setStatus(el.statusOtpVerification, "❌ Network error verifying Google OTP.", "error");
+          el.btnSubmitVerifyOtp.disabled = false;
+          return;
+        }
+      }
+
       // 1. SIGN IN OTP VERIFICATION FLOW
       if (flow === "signin") {
         setStatus(el.statusOtpVerification, "Verifying code & authorizing session...", "info");
@@ -905,11 +963,11 @@
 
         try {
           const baseUrl = getBackendUrl();
-          const resp = await fetch(`${baseUrl}/api/v1/auth/signin/verify-otp`, {
+          const resp = await fetchWithTimeout(`${baseUrl}/api/v1/auth/signin/verify-otp`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ email, otp })
-          });
+          }, 8000);
 
           const data = await resp.json().catch(() => ({}));
           if (!resp.ok) {
@@ -1000,11 +1058,11 @@
 
       try {
         const baseUrl = getBackendUrl();
-        const resp = await fetch(`${baseUrl}/api/v1/auth/signup/verify-otp`, {
+        const resp = await fetchWithTimeout(`${baseUrl}/api/v1/auth/signup/verify-otp`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ email, otp })
-        });
+        }, 8000);
 
         const data = await resp.json().catch(() => ({}));
         if (!resp.ok) {
@@ -1074,13 +1132,15 @@
 
       try {
         const baseUrl = getBackendUrl();
-        const endpoint = flow === "signin"
-          ? `${baseUrl}/api/v1/auth/signin/resend-otp`
-          : `${baseUrl}/api/v1/auth/signup/resend-otp`;
+        const endpoint = flow === "google_auth"
+          ? `${baseUrl}/api/v1/auth/google/resend-otp`
+          : (flow === "signin"
+            ? `${baseUrl}/api/v1/auth/signin/resend-otp`
+            : `${baseUrl}/api/v1/auth/signup/resend-otp`);
         const resp = await fetchWithTimeout(endpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email })
+          body: JSON.stringify(flow === "google_auth" ? { email, intent: activeState.intent || "auto" } : { email })
         }, 8000);
 
         const data = await resp.json().catch(() => ({}));
@@ -1106,17 +1166,87 @@
     el.btnBackFromOtp?.addEventListener("click", () => {
       stopOtpTimers();
       const flow = pendingOtp ? pendingOtp.flow : "signup";
+      const intent = pendingOtp ? pendingOtp.intent : null;
       pendingOtp = null;
       pendingSignUp = null;
       if (el.authOtpVerificationView) el.authOtpVerificationView.style.display = "none";
       if (el.authSignedOutView) el.authSignedOutView.style.display = "block";
-      if (flow === "signin") {
+      if (flow === "signin" || intent === "signin") {
         switchTab("signin");
       } else {
         switchTab("signup");
       }
       clearStatus(el.statusOtpVerification);
     });
+
+    async function startGoogleAuthFlow(intent) {
+      const statusEl = intent === "signup" ? el.statusSignUp : el.statusSignIn;
+      const emailInput = intent === "signup" ? el.inputSignUpEmail : el.inputSignInEmail;
+      const nameInput = intent === "signup" ? el.inputSignUpName : null;
+
+      let accessToken = null;
+      if (typeof chrome !== "undefined" && chrome.identity && typeof chrome.identity.getAuthToken === "function") {
+        try {
+          accessToken = await new Promise((resolve) => {
+            chrome.identity.getAuthToken({ interactive: true }, (tok) => {
+              if (chrome.runtime && chrome.runtime.lastError) resolve(null);
+              else resolve(tok || null);
+            });
+          });
+        } catch {
+          accessToken = null;
+        }
+      }
+
+      const typedEmail = emailInput ? emailInput.value.trim().toLowerCase() : "";
+      if (!accessToken && !typedEmail) {
+        setStatus(statusEl, "Enter your Google email address above, then click Continue with Google to receive a 2-minute OTP.", "warning");
+        if (emailInput) emailInput.focus();
+        return;
+      }
+
+      setStatus(statusEl, "Connecting Google account & sending 2-minute OTP...", "info");
+      try {
+        const baseUrl = getBackendUrl();
+        const macAddress = detectHardwareMac();
+        const resp = await fetchWithTimeout(`${baseUrl}/api/v1/auth/google/request-otp`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: typedEmail || null,
+            access_token: accessToken,
+            full_name: nameInput ? (nameInput.value.trim() || null) : null,
+            intent,
+            terms_agreed: intent === "signup",
+            terms_version: "1.0.0",
+            mac_address: macAddress
+          })
+        }, 8000);
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          setStatus(statusEl, data.detail || `Google authentication failed (HTTP ${resp.status})`, "error");
+          return;
+        }
+        const resolvedEmail = data.email || typedEmail;
+        pendingOtp = { flow: "google_auth", intent, email: resolvedEmail, macAddress };
+        pendingSignUp = pendingOtp;
+        if (el.authSignedOutView) el.authSignedOutView.style.display = "none";
+        if (el.authOtpVerificationView) el.authOtpVerificationView.style.display = "block";
+        if (el.otpHeaderBadge) el.otpHeaderBadge.textContent = "🔵 Google 2-Minute Verification";
+        if (el.otpTitle) el.otpTitle.textContent = intent === "signup" ? "Verify Google Sign-Up (2 Min)" : "Verify Google Sign-In (2 Min)";
+        if (el.otpSubtitle) {
+          el.otpSubtitle.innerHTML = `Enter the 6-digit code sent to <strong id="otpTargetEmailDisplay" style="color:#FFA586;">${escapeHtml(resolvedEmail)}</strong> within <strong>2 minutes</strong>.`;
+        }
+        if (el.otpCodeInput) { el.otpCodeInput.value = ""; el.otpCodeInput.focus(); }
+        clearStatus(el.statusOtpVerification);
+        startOtpTimers(data.expires_in_seconds || 120, data.resend_cooldown_seconds || 60);
+      } catch {
+        setStatus(statusEl, "❌ Could not connect to server for Google OTP.", "error");
+      }
+    }
+
+    document.getElementById("btnGoogleSignIn")?.addEventListener("click", () => startGoogleAuthFlow("signin"));
+    document.getElementById("btnGoogleSignUp")?.addEventListener("click", () => startGoogleAuthFlow("signup"));
 
     // Sign Out
     el.btnSignOut?.addEventListener("click", async () => {
@@ -1148,8 +1278,13 @@
     // Reactive Synchronization: Listen for auth state changes from Side Panel or Background
     if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.onChanged) {
       chrome.storage.onChanged.addListener((changes, area) => {
-        if (area === "local" && (changes.safeinbox_auth || changes.safeinbox_user_session)) {
-          void updateAuthUI();
+        if (area === "local") {
+          if (changes.cloudBackendUrl && typeof changes.cloudBackendUrl.newValue === "string" && changes.cloudBackendUrl.newValue.trim()) {
+            cachedBackendUrl = changes.cloudBackendUrl.newValue.trim().replace(/\/+$/, "");
+          }
+          if (changes.safeinbox_auth || changes.safeinbox_user_session) {
+            void updateAuthUI();
+          }
         }
       });
     }

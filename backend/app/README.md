@@ -1,17 +1,16 @@
-# `backend/app/` — FastAPI Application Core
+# 🚀 `backend/app/` — FastAPI Application Core
 
-Core application package containing configuration, database wiring, security middleware, SQLAlchemy models, API routers, Pydantic schemas, and business/security services.
+Core application entrypoint, settings, database engine, and modular subpackages.
 
-## Files & Subfolders
-
-| File / Subfolder | Purpose |
-| --- | --- |
-| `__init__.py` | Marks `app` as a Python package. |
-| `config.py` | Pydantic `Settings` class managing environment variables, DB URL normalization (`asyncpg`/`aiosqlite`), HTTPS/HSTS flags, JWT lifetimes, and SMTP/Apps Script config. |
-| `database.py` | Async SQLAlchemy engine/session factory (`get_db`), `init_db`, and schema compatibility helpers. |
-| `main.py` | FastAPI entrypoint wiring lifespan checks (fail-closed production secret enforcement), CORS, DDoS & transport security middleware, custom HTML/JSON 404 handler, and all API routers. |
-| `middleware/` | Custom ASGI/Starlette security and DDoS rate-limiting middleware. |
-| `models/` | SQLAlchemy 2.0 ORM models for users, threats, activity logs, and digests. |
-| `routers/` | FastAPI HTTP endpoint routers (`/api/v1/*`, `/health`, `/privacy`). |
-| `schemas/` | Pydantic v2 request/response validation schemas. |
-| `services/` | Core analysis, auth, OTP, Zero-Knowledge, LSH consensus, redirect unrolling, and digest services. |
+## 📄 Root Files & Subfolders
+| File / Folder | Purpose |
+| :--- | :--- |
+| `__init__.py` | Package marker. |
+| `config.py` | Pydantic `Settings` (`ENVIRONMENT`, `DATABASE_URL` with `asyncpg` SSL normalization, `SECRET_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_OTP_EXPIRY_SECONDS=120`, `DATA_RETENTION_DAYS=30`, `DIGEST_INTERVAL_DAYS=15`, `APPS_SCRIPT_URL`). |
+| `database.py` | Async SQLAlchemy 2.0 engine, session factory (`AsyncSessionLocal`), `get_db`, and `init_db()` schema bootstrap. |
+| `main.py` | FastAPI app with HTTPS/HSTS transport lockdown, CORS, DDoS middleware, custom 404/privacy pages, background `init_db()` on Cloud Run startup, and router registration. |
+| [`middleware/`](./middleware/README.md) | Sliding-window DDoS & path-based rate-limiting middleware. |
+| [`models/`](./models/README.md) | SQLAlchemy 2.0 ORM database models. |
+| [`routers/`](./routers/README.md) | REST API endpoints for auth, scanning, activity, digests, feedback, and health. |
+| [`schemas/`](./schemas/README.md) | Pydantic v2 validation schemas. |
+| [`services/`](./services/README.md) | Threat intelligence, OTP, digest, LSH, and security services. |

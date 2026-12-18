@@ -1,9 +1,8 @@
-# `extension/tests/fixtures/` — Test Fixtures
+# 📋 `extension/tests/fixtures/` — Synthetic Test Fixtures
 
-Provides repeatable synthetic test inputs for offline email threat verification without using real user data.
+Contains safe, synthetic email fixtures used by `npm run check:email-demo` and automated tests.
 
-## Files & Their Use
-
-| File | Use |
-| --- | --- |
-| `email-samples.json` | Contains synthetic benign and phishing email payloads (headers, subjects, bodies, links) used by `tools/check-email-demo.js` and `extension/tests/` suites. |
+## 📄 Files
+| File | Purpose |
+| :--- | :--- |
+| `email-samples.json` | Synthetic PayPal phishing impersonation and benign project-update email fixtures (zero real user PII). |

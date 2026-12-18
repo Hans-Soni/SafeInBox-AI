@@ -8,6 +8,7 @@ Ensures:
 
 import sys
 import asyncio
+from datetime import datetime, timedelta, timezone
 import pytest
 from pathlib import Path
 
@@ -19,7 +20,7 @@ if str(backend_dir) not in sys.path:
 import httpx
 from sqlalchemy import select, delete
 from app.main import app
-from app.database import AsyncSessionLocal
+from app.database import AsyncSessionLocal, init_db
 from app.models.user import User, EmailOTPVerification, TermsConsent
 from app.services.otp_service import hash_otp
 
@@ -216,14 +217,14 @@ async def test_resend_otp_clears_old_and_creates_new_in_db():
 
     await init_db()
     resend_email = "resend_replace_test@safeinbox.ai"
-    transport = ASGITransport(app=app)
+    transport = httpx.ASGITransport(app=app)
 
     async with AsyncSessionLocal() as db:
         await db.execute(delete(EmailOTPVerification).where(EmailOTPVerification.email == resend_email))
         await db.commit()
 
     try:
-        async with AsyncClient(transport=transport, base_url="http://test") as client:
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             req_resp = await client.post("/api/v1/auth/signup/request-otp", json={
                 "email": resend_email,
                 "password": "CyberVault!9482$",
@@ -253,6 +254,89 @@ async def test_resend_otp_clears_old_and_creates_new_in_db():
     finally:
         async with AsyncSessionLocal() as db:
             await db.execute(delete(EmailOTPVerification).where(EmailOTPVerification.email == resend_email))
+            await db.commit()
+
+
+@pytest.mark.asyncio
+async def test_google_auth_2min_otp_accept_and_reject():
+    """Verify Google Sign-Up / Sign-In sends a 2-minute OTP, accepts within 2m, and rejects after 2m."""
+    await init_db()
+    google_email = f"google_user_{int(datetime.now().timestamp())}@gmail.com"
+    transport = httpx.ASGITransport(app=app)
+
+    async with AsyncSessionLocal() as db:
+        await db.execute(delete(EmailOTPVerification).where(EmailOTPVerification.email == google_email))
+        await db.execute(delete(TermsConsent).where(TermsConsent.email == google_email))
+        await db.execute(delete(User).where(User.email == google_email))
+        await db.commit()
+
+    try:
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            # 1. Google Sign-Up request OTP -> must have 120s (2-min) window
+            req = await client.post("/api/v1/auth/google/request-otp", json={
+                "email": google_email,
+                "full_name": "Google Tester",
+                "intent": "signup",
+                "terms_agreed": True,
+                "terms_version": "1.0.0",
+            })
+            assert req.status_code == 200, req.text
+            req_data = req.json()
+            assert req_data["purpose"] == "google_auth"
+            assert req_data["expires_in_seconds"] == 120
+
+            # Resolve OTP from DB
+            otp_code = None
+            async with AsyncSessionLocal() as db:
+                rec = (await db.execute(select(EmailOTPVerification).where(EmailOTPVerification.email == google_email))).scalars().first()
+                assert rec is not None
+                for cand in range(100000, 1000000):
+                    if hash_otp(str(cand), rec.salt) == rec.otp_hash:
+                        otp_code = str(cand)
+                        break
+                assert otp_code is not None
+
+            # 2. Verify within 2 minutes -> must accept & create user
+            ver = await client.post("/api/v1/auth/google/verify-otp", json={
+                "email": google_email,
+                "otp": otp_code,
+                "intent": "signup",
+                "terms_agreed": True,
+            })
+            assert ver.status_code == 200, ver.text
+            assert ver.json().get("access_token")
+
+            # 3. Google Sign-In request OTP -> expire it past 2 minutes -> must reject
+            req_in = await client.post("/api/v1/auth/google/request-otp", json={
+                "email": google_email,
+                "intent": "signin",
+            })
+            assert req_in.status_code == 200, req_in.text
+
+            otp_in = None
+            async with AsyncSessionLocal() as db:
+                rec2 = (await db.execute(select(EmailOTPVerification).where(EmailOTPVerification.email == google_email))).scalars().first()
+                assert rec2 is not None
+                for cand in range(100000, 1000000):
+                    if hash_otp(str(cand), rec2.salt) == rec2.otp_hash:
+                        otp_in = str(cand)
+                        break
+                # Force past 2-minute deadline
+                rec2.expires_at = datetime.now(timezone.utc) - timedelta(seconds=125)
+                await db.commit()
+
+            ver_expired = await client.post("/api/v1/auth/google/verify-otp", json={
+                "email": google_email,
+                "otp": otp_in,
+                "intent": "signin",
+            })
+            assert ver_expired.status_code == 400
+            assert "2-minute" in ver_expired.json()["detail"].lower()
+    finally:
+        async with AsyncSessionLocal() as db:
+            await db.execute(delete(EmailOTPVerification).where(EmailOTPVerification.email == google_email))
+            await db.execute(delete(TermsConsent).where(TermsConsent.email == google_email))
+            await db.execute(delete(User).where(User.email == google_email))
             await db.commit()
 
 

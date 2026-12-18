@@ -291,7 +291,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message && message.type === "DISPATCH_15DAY_DIGEST_NOW") {
-    dispatch15DayDigestNow({ force: true, targetEmail: message.targetEmail }).then(
+    dispatch15DayDigestNow({ force: true, targetEmail: message.targetEmail, seniorEmail: message.seniorEmail }).then(
       (result) => sendResponse({ ok: true, result }),
       (error) => sendResponse({ ok: false, error: error.message || "Failed to dispatch 15-day digest." })
     );
@@ -1315,6 +1315,119 @@ if (typeof chrome !== "undefined" && chrome.alarms && chrome.alarms.onAlarm) {
   });
 }
 
+function extractDownloadBasename(downloadItem) {
+  const rawPath = (downloadItem && typeof downloadItem.filename === "string" && downloadItem.filename.trim())
+    ? downloadItem.filename.trim()
+    : "";
+  if (rawPath) {
+    const parts = rawPath.split(/[\\/]/);
+    const base = parts[parts.length - 1];
+    if (base) return base;
+  }
+  const rawUrl = (downloadItem && (downloadItem.finalUrl || downloadItem.url)) || "";
+  if (rawUrl) {
+    try {
+      const parsed = new URL(rawUrl);
+      const segs = parsed.pathname.split("/").filter(Boolean);
+      if (segs.length > 0) return decodeURIComponent(segs[segs.length - 1]);
+    } catch (_) {
+      // ignore invalid URL
+    }
+  }
+  return "downloaded-attachment";
+}
+
+async function recordBrowserDownload(downloadItem) {
+  if (!downloadItem || typeof chrome === "undefined" || !chrome.storage || !chrome.storage.local) {
+    return null;
+  }
+  const rawFilename = extractDownloadBasename(downloadItem);
+  const extMatch = rawFilename.match(/\.([a-zA-Z0-9]{1,16})$/);
+  const ext = extMatch ? extMatch[1].toLowerCase() : "";
+  const analysis = (typeof SafeInboxAttachmentAnalyzer !== "undefined" && typeof SafeInboxAttachmentAnalyzer.analyzeAttachmentFilename === "function")
+    ? SafeInboxAttachmentAnalyzer.analyzeAttachmentFilename(rawFilename)
+    : { risk_score: 0, risk_level: "SAFE", threat_type: "SAFE" };
+
+  const riskScore = Math.min(100, Math.max(0, Math.round(analysis.risk_score || 0)));
+  const safetyScore = Math.max(0, Math.min(100, 100 - riskScore));
+  const riskLevel = String(analysis.risk_level || "SAFE").slice(0, 16);
+  const threatVectors = (analysis.threat_type && analysis.threat_type !== "SAFE") ? [analysis.threat_type] : [];
+  const rawSourceUrl = String(downloadItem.finalUrl || downloadItem.url || "");
+  const defangedFilename = rawFilename.replace(/\./g, "[.]").slice(0, 255);
+  const defangedUrl = rawSourceUrl.replace(/\./g, "[.]").slice(0, 512);
+  const tsMs = downloadItem.startTime ? (Date.parse(downloadItem.startTime) || Date.now()) : Date.now();
+  const clickedAtIso = downloadItem.startTime || new Date(tsMs).toISOString();
+
+  const localEntry = {
+    filename: defangedFilename,
+    file_extension: ext.slice(0, 32),
+    file_size_bytes: (typeof downloadItem.fileSize === "number" && downloadItem.fileSize >= 0) ? downloadItem.fileSize : null,
+    source_url: defangedUrl,
+    action_type: "downloaded",
+    risk_score: riskScore,
+    safety_score: safetyScore,
+    risk_level: riskLevel,
+    threat_vectors: threatVectors,
+    timestamp: tsMs,
+    clicked_at: clickedAtIso,
+    is_encrypted: false
+  };
+
+  await new Promise((resolve) => {
+    chrome.storage.local.get([DIGEST_ATTACHMENTS_KEY], (res) => {
+      const list = Array.isArray(res && res[DIGEST_ATTACHMENTS_KEY]) ? res[DIGEST_ATTACHMENTS_KEY] : [];
+      const retentionCutoff = Date.now() - DATA_RETENTION_MS;
+      const retained = list.filter((item) => {
+        const itemTs = typeof item.timestamp === "number" ? item.timestamp : Date.parse(item.clicked_at || "");
+        return isNaN(itemTs) || itemTs >= retentionCutoff;
+      });
+      retained.push(localEntry);
+      const trimmed = retained.length > 500 ? retained.slice(-500) : retained;
+      chrome.storage.local.set({ [DIGEST_ATTACHMENTS_KEY]: trimmed }, () => resolve());
+    });
+  });
+
+  // Best-effort non-blocking backend sync when cloud backend is configured
+  try {
+    const cloudUrl = await getEffectiveBackendUrl();
+    if (cloudUrl && typeof fetch === "function") {
+      const stored = await chrome.storage.local.get(["safeinbox_auth"]);
+      const auth = stored && stored.safeinbox_auth;
+      const userEmail = (auth && auth.user && auth.user.email) || "";
+      if (userEmail) {
+        const authHeaders = await getAuthHeader();
+        fetch(`${cloudUrl}/api/v1/activity/attachment-click`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...authHeaders },
+          body: JSON.stringify({
+            user_email: userEmail,
+            user_index_id: auth.user.index_id || null,
+            filename: localEntry.filename,
+            file_extension: localEntry.file_extension,
+            file_size_bytes: localEntry.file_size_bytes,
+            risk_score: localEntry.risk_score,
+            risk_level: localEntry.risk_level,
+            threat_vectors: localEntry.threat_vectors,
+            action_type: "downloaded",
+            is_encrypted: false,
+            clicked_at: localEntry.clicked_at
+          })
+        }).catch(() => {});
+      }
+    }
+  } catch (_) {
+    // Non-blocking autonomous fallback
+  }
+
+  return localEntry;
+}
+
+if (typeof chrome !== "undefined" && chrome.downloads && chrome.downloads.onCreated) {
+  chrome.downloads.onCreated.addListener((downloadItem) => {
+    recordBrowserDownload(downloadItem).catch(() => {});
+  });
+}
+
 function escapeHtmlDigest(str) {
   return String(str ?? "")
     .replace(/&/g, "&amp;")
@@ -1380,6 +1493,7 @@ function generateLocalDigestHtml(userEmail, userName, periodStart, periodEnd, re
   } else {
     attachmentsList.forEach((att) => {
       const score = Math.round(att.risk_score || 0);
+      const safetyScore = Math.max(0, Math.min(100, att.safety_score !== undefined ? Math.round(att.safety_score) : (100 - score)));
       const isRisky = score >= 35 || ["MEDIUM", "HIGH", "CRITICAL"].includes(String(att.risk_level || "").toUpperCase());
       const badgeColor = score >= 60 ? "#ef4444" : (isRisky ? "#f59e0b" : "#10b981");
       const actionLabel = escapeHtmlDigest(String(att.action_type || "scanned").toUpperCase());
@@ -1392,7 +1506,7 @@ function generateLocalDigestHtml(userEmail, userName, periodStart, periodEnd, re
         <div style="background:#0f172a;border:1px solid ${isRisky ? "#991b1b" : "#1e293b"};border-radius:8px;padding:10px 14px;margin-bottom:8px;font-size:12px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
             <span style="font-family:monospace;color:#f8fafc;font-weight:bold;word-break:break-all;">📎 ${fname}</span>
-            <span style="color:${badgeColor};font-weight:bold;white-space:nowrap;">${actionLabel} &bull; Risk: ${score}/100</span>
+            <span style="color:${badgeColor};font-weight:bold;white-space:nowrap;">${actionLabel} &bull; Safety: ${safetyScore}/100 (Risk: ${score}/100)</span>
           </div>
           <div style="color:#94a3b8;font-size:11px;margin-top:4px;">${tsStr}${vectors}</div>
         </div>
@@ -1697,7 +1811,10 @@ async function get15DayDigestData() {
 
       // Aggregate all URL clicks within the 15-day window
       const storedClicks = Array.isArray(res && res["webmail_url_clicks"]) ? res["webmail_url_clicks"] : [];
-      const validStoredClicks = storedClicks.filter(c => (c.timestamp || now) >= cutoff);
+      const validStoredClicks = storedClicks.filter(c => {
+        const ts = typeof c.timestamp === "number" ? c.timestamp : Date.parse(c.timestamp || c.date_iso || "");
+        return isNaN(ts) || ts >= cutoff;
+      });
 
       const seenClickKeys = new Set();
       const unifiedClicks = [];
@@ -1799,9 +1916,18 @@ async function preview15DayDigest(targetEmail = null) {
   };
 }
 
-async function dispatch15DayDigestNow({ force = false, targetEmail = null, isAutomatic = false } = {}) {
+async function dispatch15DayDigestNow({ force = false, targetEmail = null, seniorEmail = null, isAutomatic = false } = {}) {
   const data = await get15DayDigestData();
   const effectiveEmail = targetEmail || data.userEmail;
+  let effectiveSeniorEmail = seniorEmail ? String(seniorEmail).trim().toLowerCase() : null;
+  if (!effectiveSeniorEmail && typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
+    try {
+      const sRes = await new Promise((r) => chrome.storage.local.get(["safeinbox_senior_email"], r));
+      if (sRes && typeof sRes.safeinbox_senior_email === "string" && sRes.safeinbox_senior_email.trim()) {
+        effectiveSeniorEmail = sRes.safeinbox_senior_email.trim().toLowerCase();
+      }
+    } catch (_) {}
+  }
 
   // If automatic and 15 days haven't passed, skip
   if (isAutomatic && !force && Date.now() < data.nextDispatchDue) {
@@ -1827,7 +1953,8 @@ async function dispatch15DayDigestNow({ force = false, targetEmail = null, isAut
       );
       const auditSummary = {
         records: data.records,
-        url_clicks: data.urlClicks
+        url_clicks: data.urlClicks,
+        attachment_actions: data.attachmentActions || []
       };
       encryptedDigestPayload = await SafeInboxCrypto.encryptZeroKnowledge(auditSummary, zkKey);
       isEncrypted = true;
@@ -1838,6 +1965,7 @@ async function dispatch15DayDigestNow({ force = false, targetEmail = null, isAut
 
   const payload = {
     user_email: effectiveEmail,
+    senior_email: effectiveSeniorEmail || null,
     user_index_id: data.userIndexId,
     user_name: data.userName,
     period_start: data.periodStart,
@@ -1952,6 +2080,7 @@ async function dispatch15DayDigestNow({ force = false, targetEmail = null, isAut
   return {
     success: true,
     user_email: effectiveEmail,
+    senior_email: effectiveSeniorEmail || null,
     period: `${data.periodStart} to ${data.periodEnd}`,
     total_emails: data.totalEmails,
     threats_detected: data.threatCount,

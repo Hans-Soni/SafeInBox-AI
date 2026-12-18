@@ -749,6 +749,12 @@
             <span class="digest-info-val" id="digestRecordsCount">0 emails, 0 clicks</span>
           </div>
         </div>
+        <div class="digest-senior-box" style="margin: 8px 0 10px;">
+          <label for="digestSeniorEmailInput" style="display:block;font-size:11px;color:#94a3b8;margin-bottom:4px;">
+            Forward Copy to Senior / Supervisor (Optional):
+          </label>
+          <input type="email" id="digestSeniorEmailInput" class="auth-input" placeholder="senior@company.com (optional)" autocomplete="email" style="width:100%;font-size:12px;padding:7px 10px;" />
+        </div>
         <div class="digest-actions-row">
           <button class="digest-btn-primary" id="btnSendDigestNow" type="button">📧 Send 15-Day Digest Now</button>
           <button class="digest-btn-secondary" id="btnPreviewDigest" type="button">👁 Preview Email Report</button>
@@ -762,7 +768,7 @@
     <!-- Footer -->
     <footer class="footer">
       <div class="footer-left">
-        <span>SafeInbox AI v1.0.1</span>
+        <span>SafeInbox AI v1.0.2</span>
         <span class="sep">•</span>
         <a href="welcome.html" target="_blank" rel="noopener noreferrer" class="welcome-guide-link" id="linkOpenWelcome" title="Open SafeInbox AI Welcome, Features & Guidance Tour">📖 Guide</a>
         <span class="sep">•</span>
@@ -804,6 +810,10 @@
 
         <!-- Sign In Form -->
         <form class="auth-form" id="authSignInForm">
+          <button type="button" class="auth-submit-btn" id="btnGoogleSignIn" style="margin-bottom:8px;background:#ffffff;color:#0f172a;border:1px solid #cbd5e1;display:flex;align-items:center;justify-content:center;gap:6px;">
+            <span style="font-weight:800;color:#ea4335;">G</span>
+            <span>Continue with Google (No Password · 2-Min OTP)</span>
+          </button>
           <div class="auth-form-field">
             <label for="authSignInEmail" class="auth-label">Email Address</label>
             <input type="email" id="authSignInEmail" class="auth-input" placeholder="analyst@example.com" required
@@ -828,6 +838,10 @@
 
         <!-- Sign Up Form (hidden by default) -->
         <form class="auth-form" id="authSignUpForm" style="display: none;">
+          <button type="button" class="auth-submit-btn" id="btnGoogleSignUp" style="margin-bottom:8px;background:#ffffff;color:#0f172a;border:1px solid #cbd5e1;display:flex;align-items:center;justify-content:center;gap:6px;">
+            <span style="font-weight:800;color:#ea4335;">G</span>
+            <span>Sign Up with Google (No Password · 2-Min OTP)</span>
+          </button>
           <div class="auth-form-field">
             <label for="authSignUpName" class="auth-label">Full Name</label>
             <input type="text" id="authSignUpName" class="auth-input" placeholder="Security Analyst"

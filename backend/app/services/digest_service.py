@@ -232,6 +232,7 @@ def generate_digest_html(
             a_time = str(att.timestamp) if att.timestamp else "Recorded"
             a_action = (att.action_type or "clicked").upper()
             a_vectors = ", ".join(att.threat_vectors) if att.threat_vectors else "None"
+            a_safety = att.safety_score if getattr(att, "safety_score", None) is not None else max(0.0, min(100.0, 100.0 - att.risk_score))
 
             att_items_html += f"""
             <div style="background:#0f172a;border:1px solid {a_border};border-radius:8px;padding:12px 16px;margin-bottom:10px;">
@@ -242,7 +243,7 @@ def generate_digest_html(
                         <span style="margin-left:6px;padding:2px 6px;border-radius:4px;font-size:10px;background:#1e293b;color:#FFA586;font-weight:600;">{html.escape(a_action)}</span>
                     </div>
                     <span style="background:{a_badge_bg};color:{a_badge_color};border:1px solid {a_badge_color};padding:2px 8px;border-radius:10px;font-size:11px;font-weight:bold;white-space:nowrap;margin-left:10px;">
-                        {att.risk_score:.0f}/100 ({html.escape(att.risk_level)})
+                        Safety: {a_safety:.0f}/100 &bull; Risk: {att.risk_score:.0f}/100 ({html.escape(att.risk_level)})
                     </span>
                 </div>
                 <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#94a3b8;flex-wrap:wrap;gap:6px;">
@@ -623,6 +624,48 @@ async def compile_user_15_day_digest_from_db(
     return email_records, url_clicks, att_actions
 
 
+async def _send_digest_email_with_fallback(
+    to_email: str,
+    subject: str,
+    html_report: str,
+) -> Tuple[str, str, str]:
+    """Send 15-day digest HTML via Google Apps Script with SMTP fallback."""
+    dispatch_mode = "simulated_preview"
+    status = "simulated"
+    note = "Simulated delivery (SMTP/Apps Script not connected, preview generated)."
+
+    if settings.APPS_SCRIPT_URL:
+        try:
+            payload = {
+                "to": to_email,
+                "subject": subject,
+                "html": html_report,
+                "secret": settings.APPS_SCRIPT_SECRET or "safeinbox_secret_key",
+            }
+            async with httpx.AsyncClient(follow_redirects=True, timeout=httpx.Timeout(12.0, connect=4.0)) as client:
+                resp = await client.post(settings.APPS_SCRIPT_URL, json=payload)
+                if resp.status_code == 200 and resp.json().get("success"):
+                    logger.info("Successfully delivered 15-day digest to %s via Google Apps Script", to_email)
+                    return "apps_script", "sent", f"Sent successfully via Google Apps Script to {to_email}"
+                raise ValueError(f"Apps Script HTTP {resp.status_code}: {resp.text}")
+        except Exception as err:
+            logger.error("Failed to send Apps Script digest to %s: %s", to_email, err)
+            status = "failed"
+            note = f"Google Apps Script dispatch failed: {str(err)}"
+
+    if settings.SMTP_HOST:
+        try:
+            await asyncio.to_thread(send_smtp_email, to_email, subject, html_report)
+            logger.info("Successfully delivered 15-day digest to %s via SMTP", to_email)
+            return "smtp", "sent", f"Sent successfully via SMTP to {to_email}"
+        except Exception as err:
+            logger.error("Failed to send SMTP digest to %s: %s", to_email, err)
+            return dispatch_mode, "failed", f"SMTP dispatch failed: {str(err)}"
+
+    logger.info("15-day digest for %s simulated (SMTP credentials not configured)", to_email)
+    return dispatch_mode, status, note
+
+
 async def dispatch_15_day_digest(
     db: AsyncSession,
     request: DigestSendRequest
@@ -678,41 +721,22 @@ async def dispatch_15_day_digest(
     status = "simulated"
     note = "Simulated delivery (SMTP/Apps Script not connected, preview generated)."
 
-    if settings.APPS_SCRIPT_URL:
-        try:
-            payload = {
-                "to": request.user_email,
-                "subject": subject,
-                "html": html_report,
-                "secret": settings.APPS_SCRIPT_SECRET or "safeinbox_secret_key"
-            }
-            async with httpx.AsyncClient(follow_redirects=True, timeout=httpx.Timeout(12.0, connect=4.0)) as client:
-                resp = await client.post(settings.APPS_SCRIPT_URL, json=payload)
-                if resp.status_code == 200 and resp.json().get("success"):
-                    dispatch_mode = "apps_script"
-                    status = "sent"
-                    note = f"Sent successfully via Google Apps Script to {request.user_email}"
-                    logger.info("Successfully delivered 15-day digest to %s via Google Apps Script", request.user_email)
-                else:
-                    raise ValueError(f"Apps Script HTTP {resp.status_code}: {resp.text}")
-        except Exception as err:
-            logger.error("Failed to send Apps Script digest to %s: %s", request.user_email, err)
-            status = "failed"
-            note = f"Google Apps Script dispatch failed: {str(err)}"
+    dispatch_mode, status, note = await _send_digest_email_with_fallback(
+        to_email=request.user_email,
+        subject=subject,
+        html_report=html_report,
+    )
 
-    if dispatch_mode != "apps_script" and settings.SMTP_HOST:
-        try:
-            await asyncio.to_thread(send_smtp_email, request.user_email, subject, html_report)
-            dispatch_mode = "smtp"
-            status = "sent"
-            note = f"Sent successfully via SMTP to {request.user_email}"
-            logger.info("Successfully delivered 15-day digest to %s via SMTP", request.user_email)
-        except Exception as err:
-            logger.error("Failed to send SMTP digest to %s: %s", request.user_email, err)
-            status = "failed"
-            note = f"SMTP dispatch failed: {str(err)}"
-    else:
-        logger.info("15-day digest for %s simulated (SMTP credentials not configured)", request.user_email)
+    senior_email = (getattr(request, "senior_email", None) or "").strip().lower()
+    if senior_email and senior_email != request.user_email.strip().lower():
+        resolved_name = request.user_name or request.user_email
+        senior_subject = f"SafeInbox AI: 15-Day Security Audit Report for {resolved_name} ({request.user_email})"
+        _, senior_status, senior_note = await _send_digest_email_with_fallback(
+            to_email=senior_email,
+            subject=senior_subject,
+            html_report=html_report,
+        )
+        note += f" | Senior forward ({senior_email}): {senior_status} ({senior_note})"
 
     # 1. Record in database log & advance user's 15-day schedule
     resolved_idx = getattr(request, "user_index_id", None) or generate_user_index_id(request.user_email)

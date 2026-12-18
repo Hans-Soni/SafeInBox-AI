@@ -1,18 +1,20 @@
-# `extension/` — Browser Extension Package (Manifest V3)
+# 🧩 `extension/` — Autonomous Manifest V3 Browser Extension
 
-Root directory for the **SafeInbox AI** Manifest V3 browser extension (compatible with Google Chrome, Microsoft Edge, and Brave).
+100% self-contained Manifest V3 browser extension for **Google Chrome, Microsoft Edge, and Brave**. Runs local ONNX Runtime Web neural networks and deterministic threat analyzers directly inside the browser with zero dependency on any backend server.
 
-## Files in This Folder
+- **Microsoft Edge Add-ons Store**: [Install SafeInbox AI](https://microsoftedge.microsoft.com/addons/detail/safeinbox-ai-intelligen/mllelakmdelaiogdclohfjmlaakmegch)
+- **Manual ZIP & Setup Guide**: [hans-soni.github.io/SafeInBox-AI](https://hans-soni.github.io/SafeInBox-AI/)
 
-| File / Subfolder | Purpose |
-| --- | --- |
-| `manifest.json` | Manifest V3 configuration defining permissions, content scripts, service worker, Side Panel, and Content Security Policy. |
-| `sidepanel.html` | Native Chrome/Edge Side Panel UI for Summary, URL Scanner, Context Scanning, Attachment Scanning, Mail Click History, and 15-Day Digest controls. |
-| `welcome.html` | Onboarding & Welcome tour page with feature walkthrough, live threat simulator, and authentication modal. |
-| `terms.html` | Terms & Conditions and Privacy Agreement page with consent recording support. |
-| `offscreen.html` | Offscreen document host used by the service worker to run local ONNX Runtime Web inference workers. |
-| `icons/` | Toolbar, manifest, and UI brand icons (`16px`, `48px`, `128px` PNGs and SVGs). |
-| `models/` | Bundled ONNX threat detection models (`url-threat.onnx`, `email-threat.onnx`) and tokenizer vocabulary (`email-vocab.json`). |
-| `src/` | All extension JavaScript and CSS source modules (background, content scripts, UI controllers, ML workers, parsers, utilities). |
-| `tests/` | Node.js unit and end-to-end test suites for all client-side modules. |
-| `vendor/` | Local vendored runtime assets (`onnxruntime-web` JS/WASM binaries and `jsQR.js`). |
+## 📄 Root Files & Subfolders
+| File / Folder | Purpose |
+| :--- | :--- |
+| `manifest.json` | Manifest V3 configuration (`v1.0.2`), permissions (`activeTab`, `tabs`, `scripting`, `storage`, `offscreen`, `sidePanel`, `contextMenus`, `clipboardWrite`, `alarms`, `downloads`), and scoped webmail content scripts. |
+| `sidepanel.html` | Native Browser Side Panel UI with 4 views (**Summary**, **URL Scanner**, **Context Scanning**, **Attachment Scanning**), Auth modal (including Passwordless Google 2-Min OTP), and **15-Day Security Digest** (with optional senior forwarding). |
+| `welcome.html` | Onboarding & Welcome tour page with live threat simulator, account registration/login, Terms review, and authenticated user feedback. |
+| `terms.html` | Full Terms & Conditions and Privacy Agreement page with consent logging. |
+| `offscreen.html` | Hidden MV3 Offscreen Document hosting ONNX Web Workers for background URL & Email Text inference. |
+| [`icons/`](./icons/README.md) | Extension PNG icons (16/48/128) and SVG brand logos. |
+| [`models/`](./models/README.md) | Bundled quantized ONNX models (`url-threat.onnx`, `email-threat.onnx`) and WordPiece vocabulary. |
+| [`vendor/`](./vendor/README.md) | Local ONNX Runtime Web WASM/JS binaries and `jsQR.js` decoder. |
+| [`src/`](./src/README.md) | All extension source modules (background, content scripts, ML workers, UI controllers, analyzers). |
+| [`tests/`](./tests/README.md) | 19 Node.js test suites (131 tests) verifying all extension pipelines. |

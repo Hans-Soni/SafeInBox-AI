@@ -1,11 +1,10 @@
-# `extension/src/content/` — Content Scripts & In-Page Styles
+# 🌐 `extension/src/content/` — Webmail & Page Content Scripts
 
-Injected scripts and CSS for webmail providers (`mail.google.com`, `outlook.live.com`, `outlook.office.com`, `mail.yahoo.com`) and general web pages.
+Injects scoped in-page security protection into supported webmail clients and optional general browsing link checks.
 
-## Files in This Folder
-
+## 📄 Files
 | File | Purpose |
-| --- | --- |
-| `contentScript.js` | Scoped webmail inspector that extracts opened email metadata, links, attachments, and QR images, and renders 3 synchronized in-page security banners (URL Security, Email Content & Spoofing, Attachments & Quishing). |
-| `urlLinkScanner.js` | General webpage link scanner (excluded from webmail hosts) using Shadow DOM badges/tooltips for hovered or inspected page links. |
-| `webmailScanner.css` | Stylesheet for the in-page webmail security banners rendered inside Gmail, Outlook, and Yahoo. |
+| :--- | :--- |
+| `contentScript.js` | Runs exclusively on `mail.google.com`, `outlook.live.com`, `outlook.office.com`, and `mail.yahoo.com`. Extracts only the active email message body, renders the **3 synchronized security banners** (URL Security + Redirect Unroller, Email Text + DMARC/Spoofing + Manipulation Radar, Attachments + Quishing QR), intercepts flagged link clicks, and logs email opens, URL clicks, and attachment interactions. |
+| `webmailScanner.css` | Stylesheet for the 3 in-page webmail security banners, risk badges, attachment chips, and warning modals. |
+| `urlLinkScanner.js` | Opt-in link scanner for non-webmail websites (asks user `"Always Inspect"` / `"Leave It"` per domain; webmail domains are strictly excluded). |

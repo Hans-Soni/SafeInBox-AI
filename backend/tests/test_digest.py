@@ -254,3 +254,38 @@ async def test_db_driven_15day_digest_and_schedule():
         assert next_due > datetime.now(timezone.utc) + timedelta(days=14)
 
 
+@pytest.mark.asyncio
+async def test_digest_forwards_copy_to_optional_senior_email(monkeypatch):
+    """Verify optional senior_email receives a forwarded 15-day report of emails, URLs, and attachments."""
+    from app.services import digest_service
+
+    sent_targets = []
+
+    async def fake_send(to_email: str, subject: str, html_report: str):
+        sent_targets.append((to_email, subject, html_report))
+        return "apps_script", "sent", f"Mock sent to {to_email}"
+
+    monkeypatch.setattr(digest_service, "_send_digest_email_with_fallback", fake_send)
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        res = await client.post("/api/v1/digest/send", json={
+            "user_email": "analyst@safeinbox.ai",
+            "senior_email": "senior.lead@company.com",
+            "user_name": "Analyst One",
+            "period_start": "2026-12-01",
+            "period_end": "2026-12-16",
+            "records": [{"sender": "hr@corp.com", "receiver": "analyst@safeinbox.ai", "subject": "Policy", "composite_risk": 5, "risk_level": "SAFE"}],
+            "url_clicks": [{"url": "https://corp.com/policy", "defanged": "hxxps://corp[.]com/policy", "risk_score": 0, "risk_level": "SAFE"}],
+            "attachment_actions": [{"filename": "handbook[.]pdf", "action_type": "downloaded", "risk_score": 0, "safety_score": 100, "risk_level": "SAFE"}],
+        })
+        assert res.status_code == 200, res.text
+        data = res.json()
+        assert data["success"] is True
+        assert "senior.lead@company.com" in data["message"]
+        assert len(sent_targets) == 2
+        assert sent_targets[0][0] == "analyst@safeinbox.ai"
+        assert sent_targets[1][0] == "senior.lead@company.com"
+        assert "handbook[.]pdf" in sent_targets[1][2]
+
+
+

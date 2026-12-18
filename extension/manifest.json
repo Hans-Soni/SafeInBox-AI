@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SafeInbox AI - Intelligent Email Protection & Threat Detection",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Local URL and email threat checks with optional ONNX Runtime Web models.",
   "permissions": [
     "activeTab",
@@ -12,7 +12,8 @@
     "sidePanel",
     "contextMenus",
     "clipboardWrite",
-    "alarms"
+    "alarms",
+    "downloads"
   ],
   "host_permissions": [
     "<all_urls>"

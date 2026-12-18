@@ -1,0 +1,54 @@
+# SafeInbox AI
+
+> Local-first, zero-leak AI browser extension (Manifest V3) and optional FastAPI threat-intelligence backend that protects Gmail, Outlook, and Yahoo Mail against phishing, sender spoofing, malicious URLs, dangerous attachments, and QR code (quishing) attacks.
+
+- **Version**: 1.0.2
+- **Author & Maintainer**: Hans Soni ([hans-soni.github.io](https://hans-soni.github.io/))
+- **Contact**: safeinboxai@gmail.com
+- **Live Manual & Download Site**: https://hans-soni.github.io/SafeInBox-AI/
+- **Microsoft Edge Add-ons Store**: https://microsoftedge.microsoft.com/addons/detail/safeinbox-ai-intelligen/mllelakmdelaiogdclohfjmlaakmegch
+- **Direct Extension Download (.zip)**: https://hans-soni.github.io/SafeInBox-AI/downloads/safeinbox-ai-extension-v1.0.2.zip
+- **GitHub Repository**: https://github.com/Hans-Soni/SafeInBox-AI
+- **Supported Browsers**: Google Chrome, Microsoft Edge, Brave Browser (Manifest V3)
+- **Supported Webmail**: `mail.google.com`, `outlook.live.com`, `outlook.office.com`, `mail.yahoo.com`
+
+## Why SafeInbox AI
+
+SafeInbox AI runs **100% autonomously inside the user's browser** using bundled ONNX Runtime Web neural networks and deterministic heuristics. No raw email body, subject line, or personal address is ever sent to or stored on a cloud server.
+
+## Bundled ONNX ML Models
+
+1. **URL Threat Model (`extension/models/url-threat.onnx`, 194.2 KB)**
+   - **Architecture**: Inception Multi-Scale Character CNN (`k=2,3,5,7`), Squeeze-and-Excitation (SE) channel attention, Dual Pooling (Max + Avg, 192-dim), Focal Loss (`gamma=2.0`), Temperature Scaling calibration (`T=1.0586`).
+   - **Training Scale**: Consolidated Master Binary Dataset (`master_urls.bin`, 2,067,567 URLs across 4 corpora).
+   - **Holdout Performance**: 91.76% accuracy, 81.67% precision, 89.53% recall, 85.42% F1-score, 0.9749 ROC-AUC (~0.78ms inference latency in Web Worker).
+   - **Detections**: Typosquatting, IDN/punycode homographs, SQLi/encoded injections, private/local IP canonicalization, shortlinks and open redirects (`bit.ly`, `tinyurl.com`, `t.co`, etc.).
+
+2. **Email Text Threat Model (`extension/models/email-threat.onnx`, 4.64 MB + `email-vocab.json`, 343 KB)**
+   - **Architecture**: Multi-Scale n-gram Convolutions (`k=2,3,4,5`), SE channel attention over 256 channels, Adaptive Concat Pooling (512-dim), Focal Loss (`gamma=2.0`), Temperature Scaling calibration (`T=1.0656`).
+   - **Training Scale**: Consolidated Master Binary Dataset (`master_emails.bin`, 101,359 email texts across 5 corpora).
+   - **Holdout Performance**: 96.17% accuracy, 96.08% precision, 95.99% recall, 96.03% F1-score, 0.9945 ROC-AUC, 3.65% FPR (~1.21ms inference latency in Web Worker).
+   - **Detections**: Urgency, coercion, authority impersonation, financial lures, credential harvesting, and sender spoofing (DMARC/SPF/DKIM & Reply-To divergence).
+
+## Core Security Features
+
+- **Tri-Banner Webmail Defense**: Injects 3 synchronized banners scoped strictly to the active email message body (leaving webmail navigation untouched): URL Security, Email Text & Spoofing, and Attachments & QR Defense.
+- **Attachment & Quishing Defense**: Detects double-extension traps (`.pdf.exe`), Right-to-Left Override (`\u202E`) Unicode cloaking, zero-width space tampering, executables/scripts, disk images (`.iso`, `.img`), macro Office files (`.docm`, `.xlsm`), password-protected archives, and inline QR code phishing links.
+- **Browser Download Safety Scoring**: Monitors `chrome.downloads.onCreated` to score downloaded attachments (`safety_score` 0–100, `risk_score`, `timestamp`) and stores defanged audit logs locally for 30 days.
+- **15-Day Security Digest & 30-Day Retention**: Aggregates viewed emails, URL clicks, and downloaded/scanned attachments over a rolling 15-day window (with optional client-side zero-knowledge encryption) while retaining local/DB audit logs for 30 days.
+- **Optional FastAPI + Neon PostgreSQL Backend (`backend/`)**: Adds centralized threat caching, Tier 1 Canonical Skeleton Hashing, Tier 2 MinHash/LSH community consensus, ephemeral 6-digit OTP auth, and 15-day email digest delivery.
+
+## Documentation & Key Pages
+
+- [Welcome & Manual Setup Guide](https://hans-soni.github.io/SafeInBox-AI/): Overview, feature breakdown, direct `.zip` download, and step-by-step Chrome/Edge/Brave unpacked installation.
+- [Privacy Policy](https://hans-soni.github.io/SafeInBox-AI/privacy.html): Zero-leak architecture, SHA-256 hashing, and 30-day retention policy.
+- [Extension Architecture Guide](https://hans-soni.github.io/SafeInBox-AI/extension-guide.md): Manifest V3 service worker, offscreen ONNX workers, and Side Panel controller.
+- [URL Threat Engine Docs](https://hans-soni.github.io/SafeInBox-AI/url-threat-engine.md): Character CNN pipeline, parser normalization, and heuristic rules.
+- [Email Text Engine Docs](https://hans-soni.github.io/SafeInBox-AI/email-text-engine.md): WordPiece tokenization, n-gram CNN, and manipulation radar.
+- [Test Verification Report](https://hans-soni.github.io/SafeInBox-AI/TEST_VERIFICATION_REPORT.md): Comprehensive frontend and backend test verification summary.
+
+## Quick Manual Setup
+
+1. Download `safeinbox-ai-extension-v1.0.2.zip` and extract it to a permanent folder.
+2. Open `chrome://extensions` (Chrome), `edge://extensions` (Edge), or `brave://extensions` (Brave).
+3. Enable **Developer mode**, click **Load unpacked**, and select the extracted folder containing `manifest.json`.

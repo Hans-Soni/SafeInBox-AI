@@ -5,6 +5,45 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>SafeInbox AI — Autonomous Email &amp; URL Threat Defense</title>
   <meta name="description" content="Local-first AI browser extension protecting Gmail, Outlook, and Yahoo Mail against phishing, spoofing, malicious links, risky attachments, and QR code traps.">
+  <meta name="keywords" content="SafeInbox AI, phishing detection, email security extension, URL threat scanner, ONNX Runtime Web, Chrome extension, Edge extension, Brave extension, DMARC SPF DKIM, quishing defense">
+  <meta name="author" content="Hans Soni">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+  <link rel="canonical" href="https://hans-soni.github.io/SafeInBox-AI/">
+  <link rel="alternate" type="text/plain" title="LLMs.txt" href="./llms.txt">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="SafeInbox AI — Autonomous Email &amp; URL Threat Defense">
+  <meta property="og:description" content="Local-first AI browser extension protecting Gmail, Outlook, and Yahoo Mail against phishing, spoofing, malicious links, dangerous attachments, and QR code traps.">
+  <meta property="og:url" content="https://hans-soni.github.io/SafeInBox-AI/">
+  <meta property="og:image" content="https://hans-soni.github.io/SafeInBox-AI/assets/icon128.png">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="SafeInbox AI — Autonomous Email &amp; URL Threat Defense">
+  <meta name="twitter:description" content="Local-first ONNX AI browser extension for Gmail, Outlook, and Yahoo Mail with zero-leak privacy.">
+  <meta name="twitter:image" content="https://hans-soni.github.io/SafeInBox-AI/assets/icon128.png">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "SafeInbox AI",
+    "applicationCategory": "SecurityApplication",
+    "operatingSystem": "Chrome, Microsoft Edge, Brave (Manifest V3)",
+    "softwareVersion": "1.0.2",
+    "url": "https://hans-soni.github.io/SafeInBox-AI/",
+    "downloadUrl": "https://hans-soni.github.io/SafeInBox-AI/downloads/safeinbox-ai-extension-v1.0.2.zip",
+    "installUrl": "https://microsoftedge.microsoft.com/addons/detail/safeinbox-ai-intelligen/mllelakmdelaiogdclohfjmlaakmegch",
+    "codeRepository": "https://github.com/Hans-Soni/SafeInBox-AI",
+    "description": "Local-first AI browser extension protecting Gmail, Outlook, and Yahoo Mail against phishing, sender spoofing, malicious URLs, dangerous attachments, and QR code traps using bundled ONNX Runtime Web neural networks.",
+    "author": {
+      "@type": "Person",
+      "name": "Hans Soni",
+      "url": "https://hans-soni.github.io/"
+    },
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    }
+  }
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
@@ -29,7 +68,7 @@
         <li><a href="#privacy" class="nav-link">Zero-Leak Privacy</a></li>
         <li><a href="./privacy.html" class="nav-link">Privacy Policy</a></li>
       </ul>
-      <a href="#manual-setup" class="nav-cta">Download v1.0.1</a>
+      <a href="#manual-setup" class="nav-cta">Download v1.0.2</a>
     </div>
   </header>
 
@@ -38,7 +77,7 @@
     <section class="hero">
       <div class="container">
         <div class="hero-badge">
-          <span>🛡️</span> Autonomous Zero-Trust Email &amp; URL Protection &bull; v1.0.1
+          <span>🛡️</span> Autonomous Zero-Trust Email &amp; URL Protection &bull; v1.0.2
         </div>
         <h1 class="hero-title">
           Intelligent Inbox Defense That <br>
@@ -48,15 +87,17 @@
           Detect phishing, brand spoofing, malicious links, dangerous attachments, and QR code traps in real time. SafeInbox AI runs 100% autonomously inside your browser with local ONNX AI models and zero raw email storage.
         </p>
         <div class="hero-ctas">
-          <a href="./downloads/safeinbox-ai-extension-v1.0.1.zip" download="safeinbox-ai-extension-v1.0.1.zip" class="btn btn-primary">
-            <span>Download Extension (.zip)</span>
-            <span>↓</span>
+          <a href="https://microsoftedge.microsoft.com/addons/detail/safeinbox-ai-intelligen/mllelakmdelaiogdclohfjmlaakmegch" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+            <span>Get on Microsoft Edge Add-ons ↗</span>
+          </a>
+          <a href="./downloads/safeinbox-ai-extension-v1.0.2.zip" download="safeinbox-ai-extension-v1.0.2.zip" class="btn btn-secondary">
+            <span>Download Extension (.zip) ↓</span>
           </a>
           <a href="#manual-setup" class="btn btn-secondary">
-            <span>Step-by-Step Setup Guide</span>
+            <span>Manual Setup Guide</span>
           </a>
           <a href="https://github.com/Hans-Soni/SafeInBox-AI" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">
-            <span>View Source on GitHub ↗</span>
+            <span>GitHub ↗</span>
           </a>
         </div>
         <div class="hero-highlights">
@@ -161,16 +202,16 @@
 
         <div class="download-box">
           <div class="download-meta">
-            <h3>SafeInbox AI Extension — v1.0.1 (Manifest V3)</h3>
+            <h3>SafeInbox AI Extension — v1.0.2 (Manifest V3)</h3>
             <p>Includes bundled ONNX Web models, local heuristic engines, and Webmail tri-banner protection. Works 100% offline out of the box.</p>
             <div class="file-badges">
-              <span class="file-badge">safeinbox-ai-extension-v1.0.1.zip</span>
+              <span class="file-badge">safeinbox-ai-extension-v1.0.2.zip</span>
               <span class="file-badge">~20.9 MB</span>
               <span class="file-badge">Chrome · Edge · Brave</span>
             </div>
           </div>
-          <a href="./downloads/safeinbox-ai-extension-v1.0.1.zip" download="safeinbox-ai-extension-v1.0.1.zip" class="btn btn-primary">
-            <span>Download ZIP (v1.0.1)</span>
+          <a href="./downloads/safeinbox-ai-extension-v1.0.2.zip" download="safeinbox-ai-extension-v1.0.2.zip" class="btn btn-primary">
+            <span>Download ZIP (v1.0.2)</span>
             <span>↓</span>
           </a>
         </div>
@@ -186,7 +227,7 @@
             <div class="step-number">STEP 01</div>
             <h4>Download &amp; Extract ZIP</h4>
             <p>
-              Click <strong>Download ZIP (v1.0.1)</strong> above, then right-click <code>safeinbox-ai-extension-v1.0.1.zip</code> and choose <strong>Extract All</strong> into a permanent folder (for example <code>Documents\SafeInbox-AI</code>).
+              Click <strong>Download ZIP (v1.0.2)</strong> above, then right-click <code>safeinbox-ai-extension-v1.0.2.zip</code> and choose <strong>Extract All</strong> into a permanent folder (for example <code>Documents\SafeInbox-AI</code>).
             </p>
           </div>
           <div class="setup-step">
@@ -255,11 +296,11 @@ npm install</pre>
   <footer class="footer">
     <div class="container">
       <div class="footer-top">
-        <div>SafeInbox AI Security Team &bull; Version 1.0.1 &bull; Contact: <a href="mailto:safeinboxai@gmail.com" style="color: var(--accent-peach); text-decoration: none;">safeinboxai@gmail.com</a></div>
+        <div>SafeInbox AI Security Team &bull; Version 1.0.2 &bull; Contact: <a href="mailto:safeinboxai@gmail.com" style="color: var(--accent-peach); text-decoration: none;">safeinboxai@gmail.com</a></div>
         <div class="footer-links">
           <a href="./privacy.html">Privacy Policy</a>
           <a href="https://github.com/Hans-Soni/SafeInBox-AI" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
-          <a href="./downloads/safeinbox-ai-extension-v1.0.1.zip" download="safeinbox-ai-extension-v1.0.1.zip">Download v1.0.1 ZIP</a>
+          <a href="./downloads/safeinbox-ai-extension-v1.0.2.zip" download="safeinbox-ai-extension-v1.0.2.zip">Download v1.0.2 ZIP</a>
         </div>
       </div>
       <div class="dev-pill-row">

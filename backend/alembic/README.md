@@ -1,13 +1,11 @@
-# `backend/alembic/` — Database Migrations
+# 🗄️ `backend/alembic/` — Database Migration Environment
 
-Alembic migration environment managing PostgreSQL (Neon Lakebase) and SQLite schema evolution.
+Manages versioned PostgreSQL and SQLite schema evolution via Alembic.
 
-## Files & Subfolders
-
-| File / Subfolder | Purpose |
-| --- | --- |
-| `README` | Default Alembic template note. |
-| `README.md` | Documentation of migration files in this directory. |
-| `env.py` | Async/sync SQLAlchemy migration runner loading `app.config.settings` and ORM metadata. |
-| `script.py.mako` | Mako template used when generating new Alembic revision scripts. |
-| `versions/` | Ordered database schema migration scripts (`08982a7c0969` through `m3h4i5j6k7l8`). |
+## 📄 Files & Subfolders
+| File / Folder | Purpose |
+| :--- | :--- |
+| `env.py` | Async/sync SQLAlchemy migration runner reading `DATABASE_URL` from `app.config.settings`. |
+| `script.py.mako` | Template used by `alembic revision` to generate new migration scripts. |
+| `README` | Standard Alembic CLI notes. |
+| [`versions/`](./versions/README.md) | Sequential schema migrations (`08982a7c0969` through `m3h4i5j6k7l8`). |

@@ -341,6 +341,15 @@
 
         <!-- Sign In Form -->
         <form class="auth-form" id="formSignIn">
+          <button type="button" class="btn-auth-submit" id="btnGoogleSignIn" style="background:#ffffff;color:#0f172a;border:1px solid #cbd5e1;display:flex;align-items:center;justify-content:center;gap:8px;">
+            <span style="font-weight:800;color:#ea4335;">G</span>
+            <span>Continue with Google (No Password · 2-Min OTP)</span>
+          </button>
+          <div style="display:flex;align-items:center;gap:10px;margin:10px 0;color:#64748b;font-size:12px;">
+            <span style="flex:1;height:1px;background:#1e293b;"></span>
+            <span>OR SIGN IN WITH PASSWORD</span>
+            <span style="flex:1;height:1px;background:#1e293b;"></span>
+          </div>
           <div class="auth-field">
             <label for="inputSignInEmail" class="auth-label">Email Address</label>
             <input type="email" id="inputSignInEmail" class="auth-input" placeholder="analyst@safeinbox.ai" required autocomplete="email">
@@ -361,6 +370,15 @@
 
         <!-- Sign Up Form (hidden by default) -->
         <form class="auth-form" id="formSignUp" style="display: none;">
+          <button type="button" class="btn-auth-submit" id="btnGoogleSignUp" style="background:#ffffff;color:#0f172a;border:1px solid #cbd5e1;display:flex;align-items:center;justify-content:center;gap:8px;">
+            <span style="font-weight:800;color:#ea4335;">G</span>
+            <span>Sign Up with Google (No Password · 2-Min OTP)</span>
+          </button>
+          <div style="display:flex;align-items:center;gap:10px;margin:10px 0;color:#64748b;font-size:12px;">
+            <span style="flex:1;height:1px;background:#1e293b;"></span>
+            <span>OR CREATE WITH PASSWORD</span>
+            <span style="flex:1;height:1px;background:#1e293b;"></span>
+          </div>
           <div class="auth-field">
             <label for="inputSignUpName" class="auth-label">Full Name</label>
             <input type="text" id="inputSignUpName" class="auth-input" placeholder="Security Analyst" autocomplete="name">
@@ -508,7 +526,7 @@
         <li><a href="#feedback" class="footer-link">Feedback</a></li>
         <li><a href="terms.html" class="footer-link" target="_blank" rel="noopener noreferrer">Terms &amp; Conditions</a></li>
       </ul>
-      <p>SafeInbox AI v1.0.1 · Intelligent Autonomous Email &amp; URL Security · Client-Side Threat Engine</p>
+      <p>SafeInbox AI v1.0.2 · Intelligent Autonomous Email &amp; URL Security · Client-Side Threat Engine</p>
       <div class="developer-credit-row">
         <span class="developer-credit-label">Built &amp; Maintained by</span>
         <a href="https://hans-soni.github.io/" class="developer-credit-badge" target="_blank" rel="noopener noreferrer">

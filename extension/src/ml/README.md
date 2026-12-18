@@ -1,11 +1,10 @@
-# `extension/src/ml/` — Local ONNX Inference Workers
+# 🧠 `extension/src/ml/` — Local ONNX Inference Hosts & Text Worker
 
-Manages off-thread Web Workers for running bundled ONNX Runtime Web models locally.
+Runs SafeInbox AI's bundled ONNX neural networks inside isolated Web Workers / Offscreen documents so the browser UI never freezes.
 
-## Files & Subfolders
-
-| File / Subfolder | Purpose |
-| --- | --- |
-| `textMlWorker.js` | Web Worker loading `models/email-threat.onnx` and `models/email-vocab.json` via `onnxruntime-web` to score email text locally. |
-| `textWorkerHost.js` | Offscreen host bridge coordinating requests and responses between the service worker and `textMlWorker.js` / `urlInferenceWorker.js`. |
-| `workers/` | Subfolder housing the dedicated URL inference Web Worker (`urlInferenceWorker.js`). |
+## 📄 Files & Subfolders
+| File / Folder | Purpose |
+| :--- | :--- |
+| `textWorkerHost.js` | Offscreen document bridge receiving `RUN_URL_INFERENCE` and `RUN_EMAIL_TEXT_INFERENCE` messages from `serviceWorker.js` and managing worker lifecycles. |
+| `textMlWorker.js` | Dedicated Web Worker that loads `email-threat.onnx` & `email-vocab.json`, tokenizes email text via WordPiece, runs calibrated ONNX inference (`T=1.0656`), and returns combined threat risk. |
+| [`workers/`](./workers/README.md) | Dedicated URL ONNX inference Web Worker (`urlInferenceWorker.js`). |

@@ -1,14 +1,13 @@
-# `extension/src/ui/` — Extension UI Controllers & Styles
+# 🎨 `extension/src/ui/` — Extension UI Controllers & Stylesheets
 
-Controllers and stylesheets for the Side Panel (`sidepanel.html`), Welcome/Onboarding page (`welcome.html`), and Terms page (`terms.html`).
+Powers the Side Panel, Welcome/Onboarding page, and Terms & Conditions consent flow.
 
-## Files in This Folder
-
+## 📄 Files
 | File | Purpose |
-| --- | --- |
-| `sidepanel.css` | Dark-theme stylesheet for `sidepanel.html` (tabs, risk gauges, evidence cards, modals, and developer credit bar). |
-| `sidepanelController.js` | Main controller for `sidepanel.html` handling URL/email/attachment scans, webmail session sync, mail click history, feedback labeling, 15-day digest dispatch, and PBKDF2/OTP auth flows. |
+| :--- | :--- |
+| `sidepanelController.js` | Controls all 4 Side Panel views (Summary, URL Scanner, Context Scanning, Attachment Scanning), Auth modal (Sign-In, Sign-Up, 30-day Password Rotation, Passwordless Google 2-Min OTP, 15-day session expiry), and **15-Day Security Digest** (preview, send, optional senior forwarding). |
+| `sidepanel.css` | Dark cyber-defense stylesheet for `sidepanel.html`. |
+| `welcomeController.js` | Controls `welcome.html` live threat simulator, Terms review, Sign-In / Sign-Up / Google 2-Min OTP auth, reactive `chrome.storage.onChanged` sync, and authenticated user feedback submission. |
+| `welcome.css` | Glassmorphic Midnight Navy & Sunset Peach stylesheet for `welcome.html`. |
+| `termsController.js` | Handles `terms.html` consent submission and audit timestamp display. |
 | `terms.css` | Stylesheet for `terms.html`. |
-| `termsController.js` | Handles Terms & Conditions consent recording locally and via optional backend sync. |
-| `welcome.css` | Stylesheet for `welcome.html`. |
-| `welcomeController.js` | Interactive controller for `welcome.html` powering the live threat simulator, feature tour, and Sign In / Sign Up / OTP authentication. |

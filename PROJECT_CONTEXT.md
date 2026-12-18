@@ -41,6 +41,85 @@
 
 ## Change log
 
+### 2026-12-18 — Master & Per-Folder Documentation Overhaul (`README.md`, `docs/assets/screenshots/`, 31 Subfolder `README.md` Files)
+
+- **Master `README.md` & Visual Assets**:
+  - Copied store promotional banners and feature screenshots from `dist/store-assets/` into `docs/assets/screenshots/` so GitHub renders them natively.
+  - Rewrote root `README.md` with banner, Microsoft Edge Add-ons store badge (`https://microsoftedge.microsoft.com/addons/detail/safeinbox-ai-intelligen/mllelakmdelaiogdclohfjmlaakmegch`), GitHub Pages manual site link, all 5 feature screenshots, Mermaid architecture flowchart, 4 installation/setup paths, root file guide, and complete 31-folder `README.md` index.
+- **Per-Folder `README.md` Files (31 folders)**:
+  - Rewrote every `README.md` across `.github/`, `extension/`, `backend/`, `docs/`, and `tools/` (excluding `.pytest_cache/`) with exact file-by-file tables verified against the live workspace tree.
+
+### 2026-12-18 — Microsoft Edge Add-ons v1.0.2 Release Prep & Full Cross-Check (`extension/`, `docs/`, `dist/`)
+
+- **Version Bump & Asset Sync**:
+  - Bumped extension version to `1.0.2` in `extension/manifest.json` and aligned version labels/download links across `extension/sidepanel.html`, `extension/welcome.html`, `extension/terms.html`, `docs/index.html`, `docs/privacy.html`, `docs/llms.txt`, and `docs/llm.txt` (preserving legal `Terms v1.0.0`).
+- **Validation Performed**:
+  - `.\.venv\Scripts\python.exe -m pytest backend/tests -v`: **109 passed, 0 failed** in 42.11s.
+  - `npm test`: **131 passed, 0 failed** in 10.28s.
+  - `npm run check:email-demo`: **PASS** (`2/2` synthetic fixtures matched).
+  - `npm run package:extension`: built `dist/safeinbox-ai-extension-v1.0.2.zip` (`20.93 MB`, `21,945,950` bytes; Edge Add-ons 50 MB limit OK) and synced to `docs/downloads/safeinbox-ai-extension-v1.0.2.zip`.
+
+### 2026-12-17 — Microsoft Edge Add-ons Store Listing Link (`docs/index.html`, `docs/llms.txt`, `docs/llm.txt`)
+
+- Added the live Microsoft Edge Add-ons store URL (`https://microsoftedge.microsoft.com/addons/detail/safeinbox-ai-intelligen/mllelakmdelaiogdclohfjmlaakmegch`) to the Hero CTA and Schema.org `installUrl` in `docs/index.html` and to `docs/llms.txt` / `docs/llm.txt`.
+
+### 2026-12-16 — Auth Latency Elimination, Timeout Guard & Cross-View Synchronization (`backend/`, `extension/`)
+
+- **Non-Blocking Backend OTP Dispatch (`backend/app/routers/auth.py`)**:
+  - Added `_schedule_otp_dispatch(background_tasks, ...)` using FastAPI `BackgroundTasks` across all 7 OTP request/resend endpoints (`signup/request-otp`, `signup/resend-otp`, `signin/request-otp`, `signin/resend-otp`, `password/request-otp`, `google/request-otp`, `google/resend-otp`) so OTP requests return immediately without waiting for Apps Script / SMTP network latency.
+- **Timeout-Bounded Auth Requests & URL Sync (`extension/src/ui/welcomeController.js`, `extension/src/ui/sidepanelController.js`)**:
+  - Synchronized `cloudBackendUrl` from `chrome.storage.local` (and `chrome.storage.onChanged`) in `welcomeController.js` so Welcome Page and Side Panel always target the same backend URL.
+  - Replaced all remaining raw `fetch(...)` auth calls (`signin`, `signup`, `verify-otp`, `refresh`, `signout`, `change-password`) with `fetchWithTimeout(..., 8000)` (or `4000`/`6000` ms) and fixed `saveAuthSession` reference in Side Panel Google OTP verification.
+- **Validation Performed**:
+  - `.\.venv\Scripts\python.exe -m pytest backend/tests -v`: **109 passed, 0 failed** in 40.49s.
+  - `npm test`: **131 passed, 0 failed** in 21.73s.
+
+### 2026-12-16 — Optional Senior Email Forwarding for 15-Day Security Digest (`backend/`, `extension/`)
+
+- **Optional Senior / Supervisor Email Input (`extension/sidepanel.html`, `extension/src/ui/sidepanelController.js`, `extension/src/background/serviceWorker.js`)**:
+  - Added `#digestSeniorEmailInput` (optional) inside the Side Panel's 15-Day Security Digest panel, persisted in `chrome.storage.local` (`safeinbox_senior_email`), validated when non-empty, and forwarded in `DISPATCH_15DAY_DIGEST_NOW` (`senior_email`).
+- **Backend Digest Forwarding (`backend/app/schemas/digest.py`, `backend/app/services/digest_service.py`)**:
+  - Added optional validated `senior_email` field to `DigestSendRequest` and extracted `_send_digest_email_with_fallback(...)` so when `senior_email` is provided, the complete 15-day report (emails used, URLs clicked, and attachments opened/downloaded) is also forwarded to the senior via Apps Script / SMTP.
+- **Validation Performed**:
+  - Added `test_digest_forwards_copy_to_optional_senior_email` in `backend/tests/test_digest.py` and `senior_email` payload assertion in `extension/tests/securityDigest.test.js`.
+  - `.\.venv\Scripts\python.exe -m pytest backend/tests -v`: **109 passed, 0 failed** in 45.18s.
+  - `npm test`: **131 passed, 0 failed**.
+
+### 2026-12-16 — Google Sign-Up & Sign-In with Strict 2-Minute OTP Verification (`backend/`, `extension/`)
+
+- **Backend Google Auth & 2-Minute OTP (`backend/app/config.py`, `backend/app/schemas/auth.py`, `backend/app/routers/auth.py`)**:
+  - Added `GOOGLE_CLIENT_ID` and `GOOGLE_OTP_EXPIRY_SECONDS: int = 120` in `backend/app/config.py`.
+  - Added `POST /api/v1/auth/google/request-otp`, `POST /api/v1/auth/google/resend-otp`, and `POST /api/v1/auth/google/verify-otp` supporting Google OAuth `id_token` / `access_token` verification (and email fallback), strict `intent` (`signin`/`signup`/`auto`), and a 120-second (2-minute) OTP expiration window; expired or invalid OTP attempts are immediately purged from `email_otp_verifications` and rejected.
+- **Extension UI & 2:00 Countdown (`extension/welcome.html`, `extension/sidepanel.html`, `extension/src/ui/welcomeController.js`, `extension/src/ui/sidepanelController.js`)**:
+  - Added **Continue with Google (2-Min OTP)** / **Sign Up with Google (2-Min OTP)** buttons in both Sign-In and Sign-Up forms, `chrome.identity.getAuthToken` integration with email fallback, live `02:00` countdown timer, and automatic verify-button lock/rejection when the 2-minute window expires.
+- **Validation Performed**:
+  - Added `test_google_auth_2min_otp_accept_and_reject` in `backend/tests/test_otp_ephemeral_lifecycle.py`.
+  - `.\.venv\Scripts\python.exe -m pytest backend/tests -v`: **108 passed, 0 failed** in 28.11s.
+  - `npm test`: **131 passed, 0 failed**.
+
+### 2026-12-16 — AI/ML & Search Discoverability (`docs/robots.txt`, `docs/llms.txt`, `docs/llm.txt`, `docs/sitemap.xml`, `docs/index.html`)
+
+- **Crawler & LLM Discovery (`docs/robots.txt`, `docs/llms.txt`, `docs/llm.txt`, `docs/sitemap.xml`)**:
+  - Added `docs/robots.txt` explicitly welcoming search engines (`Googlebot`, `Bingbot`) and AI crawlers (`GPTBot`, `OAI-SearchBot`, `ClaudeBot`, `Google-Extended`, `PerplexityBot`, `Applebot-Extended`, `Meta-ExternalAgent`, etc.) and pointing to `sitemap.xml`.
+  - Added `docs/llms.txt` (and `docs/llm.txt` mirror) documenting SafeInbox AI's bundled ONNX models (`url-threat.onnx` and `email-threat.onnx`), architectures, holdout metrics, zero-leak privacy architecture, manual install steps, and documentation links.
+  - Added `docs/sitemap.xml` indexing all public pages and Markdown technical docs.
+- **SEO & Structured Data (`docs/index.html`)**:
+  - Added canonical URL, `llms.txt` alternate discovery link, Open Graph / Twitter Card metadata, and Schema.org `SoftwareApplication` JSON-LD.
+- **Validation Performed**:
+  - Verified `docs/robots.txt`, `docs/llms.txt`, `docs/llm.txt`, `docs/sitemap.xml`, and `docs/index.html` exist and validate cleanly.
+
+### 2026-12-16 — Automatic Browser Download Safety Scoring & 15-Day Transfer (`extension/`, `backend/`, `docs/`)
+
+- **Browser Download Interception (`extension/manifest.json`, `extension/src/background/serviceWorker.js`, `extension/src/utils/activityTracker.js`)**:
+  - Added `"downloads"` permission and `chrome.downloads.onCreated` listener (`recordBrowserDownload`) to capture every attachment/file download with `SafeInboxAttachmentAnalyzer.analyzeAttachmentFilename(...)`, computing `risk_score`, `safety_score` (`100 - risk_score`), `risk_level`, `threat_vectors`, `timestamp`, and `clicked_at`.
+  - Persists defanged download records in `chrome.storage.local` (`safeinbox_attachment_actions`, 30-day local retention) and dispatches non-blocking sync to `/api/v1/activity/attachment-click` when signed in.
+- **15-Day Data Transfer & Digest Rendering (`extension/src/background/serviceWorker.js`, `backend/app/schemas/digest.py`, `backend/app/services/digest_service.py`)**:
+  - Included `attachment_actions` in `dispatch15DayDigestNow`'s encrypted `auditSummary` alongside `records` (emails) and `url_clicks` (URLs), fixed ISO/numeric timestamp filtering for `webmail_url_clicks`, and rendered `Safety: XX/100` + `Risk: YY/100` in both local preview and backend 15-day email HTML.
+- **Validation Performed**:
+  - Added `recordBrowserDownload` + 15-day transfer test in `extension/tests/securityDigest.test.js`.
+  - `npm test`: **131 passed, 0 failed**.
+  - `.\.venv\Scripts\python.exe -m pytest backend/tests -v`: **107 passed, 0 failed** (run after backend edits).
+
 ### 2026-12-16 — GitHub Pages Manual Download & Setup Website (`docs/`, `.gitignore`)
 
 - **Public Welcome, Manual Download & Setup Site (`docs/index.html`, `docs/assets/site.css`, `docs/assets/icon48.png`, `docs/assets/icon128.png`)**:

@@ -1,15 +1,14 @@
-# `tools/` — Build, Packaging, Asset & ML Training Utilities
+# 🛠️ `tools/` — Build, Packaging, Asset & ML Training Utilities
 
-Developer CLI scripts for runtime syncing, store packaging, visual asset generation, and training the bundled ONNX models.
+Contains Node.js and Python utilities for syncing ONNX Runtime binaries, packaging store-ready ZIPs, running synthetic demo checks, generating store promotional graphics, and training the ONNX models.
 
-## Files & Subfolders
-
-| File / Subfolder | Purpose |
-| --- | --- |
-| `check-email-demo.js` | Runs deterministic smoke checks against `extension/tests/fixtures/email-samples.json`. |
-| `generate-store-assets.py` | Generates Chrome Web Store & Edge Add-ons promotional tiles and 1280×800 screenshots in `dist/store-assets/`. |
-| `ml_common.py` | Shared PyTorch/ONNX training utilities (Focal Loss, temperature scaling calibration, metrics). |
-| `package-extension.js` | Validates `extension/manifest.json` runtime paths, excludes tests/docs/nested zips, and builds `dist/safeinbox-ai-extension-v<version>.zip`. |
-| `sync-onnx-runtime.js` | Copies `onnxruntime-web` JS and WASM files from `node_modules` into `extension/vendor/`. |
-| `ml_text/` | Training, dataset, and evaluation pipeline for `extension/models/email-threat.onnx`. |
-| `ml_url/` | Training, feature extraction, and ONNX export pipeline for `extension/models/url-threat.onnx`. |
+## 📄 Files & Subfolders
+| File / Folder | Purpose |
+| :--- | :--- |
+| `check-email-demo.js` | CLI verification script (`npm run check:email-demo`) testing synthetic PayPal phishing and benign email fixtures against the analyzer. |
+| `generate-store-assets.py` | Pillow script generating 1280×800 screenshots and 440×280 / 1400×560 promotional tiles for Chrome Web Store & Edge Add-ons. |
+| `ml_common.py` | Shared Python ML helpers (metrics, dataset loading, calibration, and ONNX export utilities). |
+| `package-extension.js` | Validates `extension/manifest.json` (MV3 + all declared paths) and builds `dist/safeinbox-ai-extension-v<version>.zip` (`npm run package:extension`). |
+| `sync-onnx-runtime.js` | Automatically copies `onnxruntime-web` WASM/JS files into `extension/vendor/` during `npm install` (`postinstall`). |
+| [`ml_text/`](./ml_text/README.md) | Email Text Threat CNN training, WordPiece vocabulary builder, and ONNX export scripts. |
+| [`ml_url/`](./ml_url/README.md) | URL Threat Character Inception CNN training, evaluation, and ONNX export scripts. |

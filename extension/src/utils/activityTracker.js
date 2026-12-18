@@ -319,6 +319,7 @@
           file_extension: payload.file_extension,
           action_type: payload.action_type,
           risk_score: payload.risk_score,
+          safety_score: Math.max(0, Math.min(100, 100 - payload.risk_score)),
           risk_level: payload.risk_level,
           threat_vectors: payload.threat_vectors,
           timestamp: Date.now(),

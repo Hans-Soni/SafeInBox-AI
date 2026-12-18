@@ -1,16 +1,15 @@
-# `backend/app/schemas/` — Pydantic v2 Request & Response Schemas
+# 📐 `backend/app/schemas/` — Pydantic v2 Validation Schemas
 
-Strongly typed data validation and serialization contracts for all FastAPI routes.
+Strict input sanitization, regex validation, and typed response models.
 
-## Files in This Folder
-
+## 📄 Files
 | File | Purpose |
-| --- | --- |
-| `__init__.py` | Marks `schemas` as a Python package. |
-| `activity.py` | Schemas for email opens, URL clicks, attachment actions, and batch sync payloads. |
-| `auth.py` | Schemas for signup, signin, OTP verification, refresh tokens, password rotation, and Terms consent. |
-| `community.py` | Schemas for Tier 1 canonical skeleton and Tier 2 LSH community threat signals. |
-| `digest.py` | Schemas for 15-day security digest requests, responses, history, and schedule preferences. |
-| `email_scan.py` | Schemas for email scan requests, DMARC/SPF/DKIM auth verdicts, manipulation radar, attachments, and QR findings. |
-| `feedback.py` | Schemas for health responses and user Safe/Threat feedback submissions. |
-| `url_scan.py` | Schemas for URL scan requests, risk breakdowns, and unrolled redirect chains. |
+| :--- | :--- |
+| `__init__.py` | Re-exports schema classes. |
+| `auth.py` | `UserSignUp`, `UserSignIn`, `PasswordChangeRequest`, `OTPRequestResponse`, `OTPVerifyRequest`, `GoogleOTPRequest` / `GoogleOTPResendRequest` / `GoogleOTPVerifyRequest`, `TokenResponse`, and password complexity validators. |
+| `url_scan.py` | `URLScanRequest` and `URLScanResponse` (including unrolled redirect chains). |
+| `email_scan.py` | `EmailScanRequest` and `EmailScanResponse` (spoofing, manipulation radar, attachments, QR findings). |
+| `activity.py` | `EmailOpenCreate`, `AttachmentActionCreate`, `BatchActivitySyncRequest`, and response schemas. |
+| `digest.py` | `EmailRecordItem`, `UrlClickItem`, `AttachmentActionItem` (with `safety_score`), and `DigestSendRequest` (with optional `senior_email`). |
+| `feedback.py` | `FeedbackRequest` and `FeedbackResponse` (supporting `URL`, `TEXT`, `GENERAL`). |
+| `community.py` | `CommunityIntelResponse` for Tier-1/Tier-2 threat consensus lookups. |

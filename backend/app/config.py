@@ -39,6 +39,8 @@ class Settings(BaseSettings):
 
     # Optional Google Web Risk / Safe Browsing API integration
     WEB_RISK_API_KEY: str | None = None
+    GOOGLE_CLIENT_ID: str | None = None
+    GOOGLE_OTP_EXPIRY_SECONDS: int = 120  # Strict 2-minute OTP window for Google sign-in/sign-up
 
     # 15-Day Security Digest & SMTP / Google Apps Script Settings
     APPS_SCRIPT_URL: str | None = None

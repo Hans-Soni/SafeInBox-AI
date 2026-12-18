@@ -1,19 +1,15 @@
-# `tools/ml_url/` — URL Threat ML Training Pipeline
+# 🔗 `tools/ml_url/` — URL Threat Character CNN Training Pipeline
 
-Scripts for building the consolidated URL dataset, extracting engineered features, and training/exporting `extension/models/url-threat.onnx`.
+PyTorch training, feature extraction, evaluation, and ONNX export pipeline for **`extension/models/url-threat.onnx`** (194.2 KB, 91.76% accuracy, 0.9749 ROC-AUC).
 
-## Files in This Folder
-
+## 📄 Files
 | File | Purpose |
-| --- | --- |
-| `build_master_url_dataset.py` | Consolidates URL corpora into `master_urls.bin` with deterministic zero-leakage splits. |
-| `dataset.py` | PyTorch `Dataset` / DataLoader utilities for URL feature vectors and character ID tensors. |
-| `evaluate_all.py` | Evaluates trained URL checkpoints across accuracy, precision, recall, F1, and ROC-AUC. |
-| `export_checkpoint.py` | Exports a trained PyTorch URL checkpoint to calibrated `url-threat.onnx`. |
-| `extract_all.js` | Batch-extracts 32-dim features and 128-char tensors across URL datasets using `urlThreatParser.js`. |
-| `extract_features.js` | Extracts runtime-identical URL features for single/list URL inputs. |
-| `ingest_feedback.js` | Converts exported user Safe/Threat URL feedback into labeled training records. |
-| `model.py` | PyTorch Inception Multi-Scale Character CNN + Squeeze-and-Excitation URL threat model. |
-| `train.py` | Baseline URL model training script. |
-| `train_combined.py` | Combined URL corpus training script. |
-| `train_master_url.py` | Trains and temperature-calibrates the production URL model on `master_urls.bin` and exports `url-threat.onnx`. |
+| :--- | :--- |
+| `model.py` | Inception Multi-Scale Character CNN (`k=2,3,5,7`) with Squeeze-and-Excitation (SE) channel attention and Dual Pooling (Max + Avg, 192-dim). |
+| `dataset.py` | PyTorch binary dataset loader for URL character sequences and handcrafted lexical features. |
+| `build_master_url_dataset.py` | Consolidates 4 URL corpora (2,067,567 URLs) into `data/processed/url/master_urls.bin`. |
+| `extract_features.js` / `extract_all.js` | Extracts fixed-length character tensors and lexical features from URL CSV corpora. |
+| `ingest_feedback.js` | Incorporates verified user URL feedback into the URL training pipeline (strictly partitioned from email text). |
+| `train.py` / `train_combined.py` / `train_master_url.py` | PyTorch training scripts with Focal Loss (`gamma=2.0`) and Temperature Scaling (`T=1.0586`). |
+| `evaluate_all.py` | Evaluates trained checkpoints across holdout splits (accuracy, precision, recall, F1, ROC-AUC). |
+| `export_checkpoint.py` | Exports the calibrated PyTorch checkpoint to `extension/models/url-threat.onnx`. |

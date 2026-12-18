@@ -1,13 +1,12 @@
-# `backend/app/models/` — SQLAlchemy 2.0 ORM Models
+# 🗃️ `backend/app/models/` — SQLAlchemy 2.0 ORM Models
 
-Database table definitions for Neon Lakebase PostgreSQL and local SQLite.
+Defines all PostgreSQL/SQLite tables with strict Zero-PII storage boundaries.
 
-## Files in This Folder
-
-| File | Purpose |
-| --- | --- |
-| `__init__.py` | Exports ORM models and `Base` metadata for Alembic and `init_db`. |
-| `activity.py` | `EmailOpenLog`, `UrlClickLog`, and `AttachmentActionLog` models (15-day rolling audit tables with Zero-Knowledge encrypted fields). |
-| `digest.py` | `SecurityDigestLog` and `UserDigestSchedule` models for 15-day digest history and automated dispatch scheduling. |
-| `threat.py` | `ThreatURL`, `ScanAuditLog`, `FeedbackRecord`, `CommunityThreatSignal`, and `ThreatLSHSignature` models. |
-| `user.py` | `User`, `TermsConsent`, `EmailOTPVerification`, and `RefreshToken` models for auth, password history, OTPs, and rotating refresh tokens. |
+## 📄 Files
+| File | Tables & Purpose |
+| :--- | :--- |
+| `__init__.py` | Re-exports all ORM models for Alembic auto-discovery and `init_db()`. |
+| `user.py` | `User` (`index_id`, `password_changed_at`, `password_history`, lockout fields), `TermsConsent`, `EmailOTPVerification`, and `RefreshToken` (single-use RTR). |
+| `threat.py` | `ThreatURL`, `ScanAuditLog`, `FeedbackRecord`, `UrlClickLog`, `CommunityThreatSignal` (Tier 1), and `ThreatLSHSignature` (Tier 2 `b0..b15` MinHash buckets). |
+| `activity.py` | `EmailOpenLog` (`email_opens`) and `AttachmentActionLog` (`attachment_actions`). |
+| `digest.py` | `SecurityDigestLog` (`security_digest_logs`) and `UserDigestSchedule` (`user_digest_schedules`, 15-day cadence). |

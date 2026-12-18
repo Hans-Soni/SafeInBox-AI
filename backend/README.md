@@ -1,16 +1,23 @@
-# `backend/` — Optional FastAPI Cloud Intelligence Backend
+# ☁️ `backend/` — FastAPI Cloud Intelligence & Security Digest Backend
 
-Asynchronous Python/FastAPI backend providing optional cloud threat intelligence, Zero-Knowledge encrypted activity sync, community LSH threat consensus, OTP authentication, and automated 15-day security digests. Designed for **Google Cloud Run** + **Neon Lakebase PostgreSQL** (with automatic SQLite fallback for local testing).
+Optional asynchronous Python 3.12 / FastAPI backend targeting **Google Cloud Run** and **Neon Lakebase PostgreSQL** (with zero-config SQLite support for local development/testing).
 
-## Files & Subfolders
+## ⚙️ Quick Start
+```bash
+cd backend
+pip install -r requirements.txt
+alembic upgrade head
+uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+```
 
-| File / Subfolder | Purpose |
-| --- | --- |
-| `Dockerfile` | Multi-stage unprivileged (`appuser`) Docker build exposing TCP port `8080` with `uvicorn --proxy-headers`. |
-| `.dockerignore` | Excludes `.env`, tests, caches, and markdown docs from Docker build context. |
-| `alembic.ini` | Alembic database migration configuration. |
+## 📄 Root Files & Subfolders
+| File / Folder | Purpose |
+| :--- | :--- |
+| `Dockerfile` | Multi-stage unprivileged `python:3.12-slim` container exposing TCP port 8080 (`--workers 1`) for Cloud Run. |
+| `.dockerignore` | Excludes local DBs, caches, and `.env` files from Docker builds. |
+| `requirements.txt` | Pinned Python dependencies (`fastapi`, `uvicorn`, `sqlalchemy`, `asyncpg`, `aiosqlite`, `alembic`, `httpx`, `pydantic-settings`, `pytest`, etc.). |
+| `alembic.ini` | Alembic migration configuration pointing to `backend/alembic/`. |
 | `pytest.ini` | Pytest configuration (`asyncio_mode = auto`). |
-| `requirements.txt` | Python runtime and test dependencies (FastAPI, SQLAlchemy 2.0, asyncpg, aiosqlite, Alembic, Pydantic, pytest). |
-| `alembic/` | Alembic migration environment and versioned schema migration scripts. |
-| `app/` | FastAPI application source code (config, database, middleware, ORM models, routers, Pydantic schemas, services). |
-| `tests/` | Pytest asynchronous test suites covering API endpoints, auth security, IDOR, DDoS, ZK encryption, LSH, and digests. |
+| [`alembic/`](./alembic/README.md) | Database schema migration environment & 14 versioned migrations. |
+| [`app/`](./app/README.md) | FastAPI application (`main.py`, `config.py`, `database.py`) and all submodules. |
+| [`tests/`](./tests/README.md) | 20 pytest suites (109 tests) covering API, auth, security, LSH, and digests. |

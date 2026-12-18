@@ -43,6 +43,7 @@ class AttachmentActionItem(BaseModel):
     file_extension: str = ""
     action_type: str = "clicked"  # "downloaded", "opened", "clicked", "previewed", "blocked"
     risk_score: float = 0.0
+    safety_score: Optional[float] = None
     risk_level: str = "SAFE"
     threat_vectors: List[str] = Field(default_factory=list)
     timestamp: Optional[Any] = None
@@ -52,6 +53,7 @@ class AttachmentActionItem(BaseModel):
 class DigestSendRequest(BaseModel):
     """Payload to dispatch 15-day security record to specific user email."""
     user_email: str = Field(..., description="Target user email address")
+    senior_email: Optional[str] = Field(default=None, description="Optional senior/supervisor email to forward the 15-day report to")
     user_index_id: Optional[str] = Field(default=None, description="Unique index ID for user/email tracking")
     user_name: Optional[str] = "SafeInbox AI User"
     period_start: str = Field(..., description="Start of 15-day time-slab window")
@@ -68,6 +70,18 @@ class DigestSendRequest(BaseModel):
         clean = value.strip().lower()
         if not EMAIL_REGEX.match(clean):
             raise ValueError("Invalid email format.")
+        return clean
+
+    @field_validator("senior_email")
+    @classmethod
+    def validate_senior_email_format(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        clean = value.strip().lower()
+        if not clean:
+            return None
+        if not EMAIL_REGEX.match(clean):
+            raise ValueError("Invalid senior email format.")
         return clean
 
 
