@@ -261,7 +261,10 @@
 
   function setStatus(targetEl, msg, type) {
     if (!targetEl) return;
-    targetEl.textContent = msg;
+    const text = typeof msg === "string"
+      ? msg
+      : extractErrorMessage(msg && msg.detail !== undefined ? msg : { detail: msg }, "An error occurred.");
+    targetEl.textContent = text;
     targetEl.className = `auth-status ${type}`;
     targetEl.style.display = "block";
   }
@@ -764,7 +767,7 @@
         return;
       }
 
-      const pwErr = validateClientPassword(password);
+      const pwErr = validateClientPassword(password, email, fullName);
       if (pwErr) {
         setStatus(el.statusSignUp, pwErr, "error");
         return;
@@ -1284,8 +1287,9 @@
           if (item && typeof item === "object") {
             const loc = Array.isArray(item.loc) ? item.loc.slice(1).join(".") : "";
             const msg = item.msg || item.message || item.detail;
-            if (msg && loc) return `${loc}: ${msg}`;
-            if (msg) return msg;
+            const cleanMsg = typeof msg === "string" ? msg.replace(/^Value error,\s*/i, "") : msg;
+            if (cleanMsg && loc) return `${loc}: ${cleanMsg}`;
+            if (cleanMsg) return cleanMsg;
             return JSON.stringify(item);
           }
           return String(item);

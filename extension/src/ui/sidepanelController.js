@@ -1936,9 +1936,37 @@ function switchAuthTab(tab) {
   }
 }
 
+function formatAuthErrorMessage(msg, fallback = "An error occurred.") {
+  if (typeof msg === "string") return msg;
+  if (!msg || typeof msg !== "object") return String(msg ?? fallback);
+  const raw = msg.detail !== undefined ? msg.detail : (msg.message !== undefined ? msg.message : msg);
+  if (typeof raw === "string" && raw.trim()) return raw;
+  if (Array.isArray(raw)) {
+    const parts = raw
+      .map((item) => {
+        if (typeof item === "string") return item;
+        if (item && typeof item === "object") {
+          const loc = Array.isArray(item.loc) ? item.loc.slice(1).join(".") : "";
+          const m = item.msg || item.message || item.detail;
+          const clean = typeof m === "string" ? m.replace(/^Value error,\s*/i, "") : m;
+          if (clean && loc) return `${loc}: ${clean}`;
+          if (clean) return String(clean);
+          return JSON.stringify(item);
+        }
+        return String(item);
+      })
+      .filter(Boolean);
+    if (parts.length > 0) return parts.join("; ");
+  }
+  if (raw && typeof raw === "object") {
+    return raw.msg || raw.message || raw.error || JSON.stringify(raw);
+  }
+  return fallback;
+}
+
 function setAuthStatus(targetEl, msg, type) {
   if (!targetEl) return;
-  targetEl.textContent = msg;
+  targetEl.textContent = formatAuthErrorMessage(msg, "");
   targetEl.className = `auth-status-msg ${type}`;
   targetEl.style.display = "block";
 }
