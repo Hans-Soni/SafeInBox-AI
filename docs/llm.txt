@@ -2,12 +2,12 @@
 
 > Local-first, zero-leak AI browser extension (Manifest V3) and optional FastAPI threat-intelligence backend that protects Gmail, Outlook, and Yahoo Mail against phishing, sender spoofing, malicious URLs, dangerous attachments, and QR code (quishing) attacks.
 
-- **Version**: 1.0.2
+- **Version**: 1.1.0
 - **Author & Maintainer**: Hans Soni ([hans-soni.github.io](https://hans-soni.github.io/))
 - **Contact**: safeinboxai@gmail.com
 - **Live Manual & Download Site**: https://hans-soni.github.io/SafeInBox-AI/
 - **Microsoft Edge Add-ons Store**: https://microsoftedge.microsoft.com/addons/detail/safeinbox-ai-intelligen/mllelakmdelaiogdclohfjmlaakmegch
-- **Direct Extension Download (.zip)**: https://hans-soni.github.io/SafeInBox-AI/downloads/safeinbox-ai-extension-v1.0.2.zip
+- **Direct Extension Download (.zip)**: https://hans-soni.github.io/SafeInBox-AI/downloads/safeinbox-ai-extension-v1.1.0.zip
 - **GitHub Repository**: https://github.com/Hans-Soni/SafeInBox-AI
 - **Supported Browsers**: Google Chrome, Microsoft Edge, Brave Browser (Manifest V3)
 - **Supported Webmail**: `mail.google.com`, `outlook.live.com`, `outlook.office.com`, `mail.yahoo.com`
@@ -49,6 +49,6 @@ SafeInbox AI runs **100% autonomously inside the user's browser** using bundled 
 
 ## Quick Manual Setup
 
-1. Download `safeinbox-ai-extension-v1.0.2.zip` and extract it to a permanent folder.
+1. Download `safeinbox-ai-extension-v1.1.0.zip` and extract it to a permanent folder.
 2. Open `chrome://extensions` (Chrome), `edge://extensions` (Edge), or `brave://extensions` (Brave).
 3. Enable **Developer mode**, click **Load unpacked**, and select the extracted folder containing `manifest.json`.

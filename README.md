@@ -6,9 +6,9 @@
 
 *Real-time phishing, spoofing, redirect-trap, and quishing protection for **Gmail**, **Outlook**, and **Yahoo Mail** — running 100% locally in your browser with ONNX Runtime Web.*
 
-[![Microsoft Edge Add-ons](https://img.shields.io/badge/Microsoft%20Edge%20Add--ons-Install%20v1.0.2-0078D7?style=for-the-badge&logo=microsoftedge&logoColor=white)](https://microsoftedge.microsoft.com/addons/detail/safeinbox-ai-intelligen/mllelakmdelaiogdclohfjmlaakmegch)
+[![Microsoft Edge Add-ons](https://img.shields.io/badge/Microsoft%20Edge%20Add--ons-Install%20v1.1.0-0078D7?style=for-the-badge&logo=microsoftedge&logoColor=white)](https://microsoftedge.microsoft.com/addons/detail/safeinbox-ai-intelligen/mllelakmdelaiogdclohfjmlaakmegch)
 [![Live Website & Manual](https://img.shields.io/badge/Live%20Website%20%26%20Manual-GitHub%20Pages-FFA586?style=for-the-badge&logo=githubpages&logoColor=090d16)](https://hans-soni.github.io/SafeInBox-AI/)
-[![Download ZIP](https://img.shields.io/badge/Download%20ZIP-v1.0.2%20(20.9%20MB)-10b981?style=for-the-badge&logo=googlechrome&logoColor=white)](https://hans-soni.github.io/SafeInBox-AI/downloads/safeinbox-ai-extension-v1.0.2.zip)
+[![Download ZIP](https://img.shields.io/badge/Download%20ZIP-v1.1.0%20(20.9%20MB)-10b981?style=for-the-badge&logo=googlechrome&logoColor=white)](https://hans-soni.github.io/SafeInBox-AI/downloads/safeinbox-ai-extension-v1.1.0.zip)
 [![Zero-Leak Privacy](https://img.shields.io/badge/Privacy-Zero--Leak%20Policy-38bdf8?style=for-the-badge)](./PRIVACY_POLICY.md)
 [![Tests Passing](https://img.shields.io/badge/Tests-240%2F240%20Passing-22c55e?style=for-the-badge)](./docs/TEST_VERIFICATION_REPORT.md)
 
@@ -145,7 +145,7 @@ flowchart LR
 3. Pin the SafeInbox AI shield icon to your toolbar and open Gmail, Outlook, or Yahoo Mail.
 
 ### Option 2: Manual ZIP Install (Chrome, Edge & Brave — No Coding Needed)
-1. Download **[safeinbox-ai-extension-v1.0.2.zip](https://hans-soni.github.io/SafeInBox-AI/downloads/safeinbox-ai-extension-v1.0.2.zip)** (or build it into `dist/`).
+1. Download **[safeinbox-ai-extension-v1.1.0.zip](https://hans-soni.github.io/SafeInBox-AI/downloads/safeinbox-ai-extension-v1.1.0.zip)** (or build it into `dist/`).
 2. Extract the ZIP into a permanent folder (e.g., `Documents/SafeInbox-AI`).
 3. Open your browser's Extensions page:
    - **Google Chrome**: `chrome://extensions`
@@ -167,7 +167,7 @@ npm test
 # Run synthetic email demo verification
 npm run check:email-demo
 
-# Package store-ready ZIP in dist/safeinbox-ai-extension-v1.0.2.zip
+# Package store-ready ZIP in dist/safeinbox-ai-extension-v1.1.0.zip
 npm run package:extension
 ```
 Then load the `extension/` folder via **Load unpacked** in Chrome, Edge, or Brave.
