@@ -3059,8 +3059,17 @@ function initAuthManager() {
           }
         });
         const token = authData && authData.safeinbox_auth && authData.safeinbox_auth.token;
+        const refreshTok = authData && authData.safeinbox_auth && authData.safeinbox_auth.refresh_token;
         const userEmail = (authData && authData.safeinbox_auth && authData.safeinbox_auth.user && authData.safeinbox_auth.user.email) || "";
+        const userFullName = (authData && authData.safeinbox_auth && authData.safeinbox_auth.user && authData.safeinbox_auth.user.full_name) || "";
         if (!token) throw new Error("Authentication required.");
+
+        const clientPwErr = validateClientPassword(newPassword, userEmail, userFullName);
+        if (clientPwErr) {
+          setAuthStatus(el.authChangePasswordStatus, clientPwErr, "error");
+          if (el.btnSubmitChangePassword) el.btnSubmitChangePassword.disabled = false;
+          return;
+        }
 
         if (token.startsWith("local_token_")) {
           throw new Error("Offline session detected. Connect to the backend server to securely update your password.");
@@ -3068,32 +3077,41 @@ function initAuthManager() {
 
         {
           const baseUrl = getBackendBaseUrl();
-          let resp;
-          try {
-            resp = await fetchWithTimeout(`${baseUrl}/api/v1/auth/password/request-otp`, {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                "Authorization": `Bearer ${token}`
-              },
-              body: JSON.stringify({
-                current_password: currentPassword,
-                new_password: newPassword
-              })
-            }, 8000);
-          } catch (pwErr) {
-            if (pwErr && pwErr.name === "AbortError") throw pwErr;
-            resp = await fetchWithTimeout(`${baseUrl}/api/v1/auth/change-password`, {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                "Authorization": `Bearer ${token}`
-              },
-              body: JSON.stringify({
-                current_password: currentPassword,
-                new_password: newPassword
-              })
-            }, 8000);
+          let activeToken = token;
+          const sendPwdRequest = (bearerTok) => fetchWithTimeout(`${baseUrl}/api/v1/auth/password/request-otp`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Authorization": `Bearer ${bearerTok}`
+            },
+            body: JSON.stringify({
+              current_password: currentPassword,
+              new_password: newPassword
+            })
+          }, 8000);
+
+          let resp = await sendPwdRequest(activeToken);
+          if (resp.status === 401 && refreshTok) {
+            try {
+              const refResp = await fetchWithTimeout(`${baseUrl}/api/v1/auth/refresh`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ refresh_token: refreshTok })
+              }, 8000);
+              if (refResp.ok) {
+                const refData = await refResp.json().catch(() => ({}));
+                if (refData.access_token) {
+                  activeToken = refData.access_token;
+                  await saveAuthSession(
+                    refData.access_token,
+                    refData.user || authData.safeinbox_auth.user,
+                    refData.refresh_token || refreshTok,
+                    true
+                  );
+                  resp = await sendPwdRequest(activeToken);
+                }
+              }
+            } catch (_) {}
           }
 
           const data = await resp.json().catch(() => ({}));

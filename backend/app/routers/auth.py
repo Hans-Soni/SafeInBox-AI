@@ -927,7 +927,7 @@ async def verify_signin_otp(
     if not otp_record or otp_record.pending_data.get("purpose") != "signin":
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No pending sign-in verification found for this email. Please sign in first.")
 
-    if now > otp_record.expires_at:
+    if now > _as_utc(otp_record.expires_at):
         await cleanup_otp_record(db, email=payload.email, record=otp_record)
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The verification code has expired. Please request a new code.")
 
@@ -1182,7 +1182,7 @@ async def sign_in(
         otp_record = otp_query.scalar_one_or_none()
         if not otp_record or otp_record.pending_data.get("purpose") != "signin":
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No pending sign-in verification found for this email.")
-        if now > otp_record.expires_at:
+        if now > _as_utc(otp_record.expires_at):
             await cleanup_otp_record(db, email=payload.email, record=otp_record)
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The verification code has expired.")
         if otp_record.attempts_left <= 0:
@@ -1271,7 +1271,10 @@ async def request_password_change_otp(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="You cannot reuse a previously used password. Please choose a completely new password.")
 
     # 5. Validate complexity
-    validate_password_complexity(payload.new_password, email=current_user.email, full_name=current_user.full_name)
+    try:
+        validate_password_complexity(payload.new_password, email=current_user.email, full_name=current_user.full_name)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
     # 6. Clean up any existing OTP for this email
     await cleanup_otp_record(db, email=current_user.email)
@@ -1370,7 +1373,7 @@ async def verify_password_change_otp(
             detail="No pending password update verification found. Please submit the change password form first."
         )
 
-    if now > otp_record.expires_at:
+    if now > _as_utc(otp_record.expires_at):
         await cleanup_otp_record(db, email=payload.email, record=otp_record)
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The verification code has expired. Please request a new code.")
 

@@ -42,11 +42,16 @@
    * @param {string} [saltStr] - Unique salt (e.g. user index_id or email).
    * @returns {Promise<CryptoKey>} Derived AES-256-GCM CryptoKey.
    */
-  async function _hashCacheKey(secret, saltStr) {
-    const cryptoObj = getCrypto();
-    const enc = new TextEncoder();
-    const digest = await cryptoObj.subtle.digest("SHA-256", enc.encode(`${saltStr}::${secret}`));
-    return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+  function _hashCacheKey(secret, saltStr) {
+    const input = `${saltStr}::${secret}`;
+    let h1 = 0x811c9dc5;
+    let h2 = 0x9e3779b9;
+    for (let i = 0; i < input.length; i++) {
+      const c = input.charCodeAt(i);
+      h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+      h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b) >>> 0;
+    }
+    return `${h1.toString(16).padStart(8, "0")}${h2.toString(16).padStart(8, "0")}`;
   }
 
   async function deriveZeroKnowledgeKey(secret, saltStr) {
@@ -57,7 +62,7 @@
       throw new TypeError("Encryption salt must be a non-empty string.");
     }
 
-    const cacheKey = await _hashCacheKey(secret, saltStr);
+    const cacheKey = _hashCacheKey(secret, saltStr);
     if (_derivedKeyCache.has(cacheKey)) {
       return _derivedKeyCache.get(cacheKey);
     }
