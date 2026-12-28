@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta, timezone
 import hmac
 from typing import List, Optional
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -33,14 +33,24 @@ from app.services.digest_service import (
 router = APIRouter(prefix="/api/v1/digest", tags=["Security Digest"])
 
 
+def _extract_client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        rightmost = forwarded.split(",")[-1].strip()
+        if rightmost:
+            return rightmost
+    return request.client.host if request.client else "unknown"
+
+
 @router.post("/send", response_model=DigestSendResponse, summary="Dispatch 15-day security record to user email")
 async def send_15_day_digest(
     payload: DigestSendRequest,
     request: Request,
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
     """
-    Format and email the 15-day security and threat record to the specific user.
+    Format and email the 15-day security and threat record to the authenticated user.
     Contains:
     - Senders and receivers
     - Time-slab records
@@ -48,13 +58,15 @@ async def send_15_day_digest(
     - Complete 15-day URL click history
     - Automatically purges database records older than 30 days
     """
-    if not payload.user_email:
+    target_email = current_user.email.strip().lower()
+    if payload.user_email and payload.user_email.strip().lower() != target_email:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Valid user email is required for 15-day digest delivery."
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Forbidden: Cannot dispatch or view digest for another user."
         )
-    ip = request.client.host if request.client else "unknown"
-    clean_email = payload.user_email.strip().lower()
+    payload.user_email = target_email
+    ip = _extract_client_ip(request)
+    clean_email = target_email
     enforce_rate_limit(
         f"digest_send_ip:{ip}",
         max_attempts=15,
@@ -105,8 +117,18 @@ async def send_15_day_digest(
 
 
 @router.post("/preview", summary="Generate HTML preview of 15-day security digest")
-async def preview_15_day_digest(payload: DigestSendRequest):
-    """Generate rendered HTML preview of the 15-day audit email for inspection."""
+async def preview_15_day_digest(
+    payload: DigestSendRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """Generate rendered HTML preview of the 15-day audit email for the authenticated user."""
+    target_email = current_user.email.strip().lower()
+    if payload.user_email and payload.user_email.strip().lower() != target_email:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Forbidden: Cannot preview digest for another user."
+        )
+    payload.user_email = target_email
     att_actions = getattr(payload, "attachment_actions", None) or []
     html_content = generate_digest_html(
         user_email=payload.user_email,
@@ -138,7 +160,7 @@ async def preview_15_day_digest(payload: DigestSendRequest):
 async def purge_expired_history(
     request: Request,
     user_email: Optional[str] = None,
-    days: int = 30,
+    days: int = Query(30, ge=1, le=365),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -152,7 +174,7 @@ async def purge_expired_history(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Forbidden: Cannot purge history of another user."
         )
-    ip = request.client.host if request.client else "unknown"
+    ip = _extract_client_ip(request)
     enforce_rate_limit(
         f"digest_purge_user:{target_email}",
         max_attempts=5,
@@ -179,7 +201,7 @@ async def purge_expired_history(
 async def get_digest_history(
     user_email: Optional[str] = None,
     user_index_id: Optional[str] = None,
-    limit: int = 20,
+    limit: int = Query(20, ge=1, le=200),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -297,7 +319,7 @@ async def trigger_due_digests(
     Internal/scheduler endpoint (for Cloud Scheduler or cron) to automatically email
     all users whose 15-day digest schedule is due (next_due_at <= now).
     """
-    expected_secrets = [s for s in (settings.APPS_SCRIPT_SECRET, settings.SECRET_KEY) if s]
+    expected_secrets = [s for s in (settings.APPS_SCRIPT_SECRET,) if s]
     is_valid = bool(x_cron_secret) and any(
         hmac.compare_digest(x_cron_secret, secret) for secret in expected_secrets
     )

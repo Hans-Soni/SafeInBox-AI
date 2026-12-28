@@ -38,7 +38,8 @@ async def test_signup_and_signin_issue_refresh_tokens():
         assert data["refresh_expires_in_seconds"] == 1296000  # 15 days
 
         access_claims = decode_access_token(data["access_token"], check_revocation=False)
-        refresh_claims = decode_access_token(data["refresh_token"], check_revocation=False)
+        refresh_claims = decode_access_token(data["refresh_token"], check_revocation=False, expected_type="refresh")
+        assert decode_access_token(data["refresh_token"], check_revocation=False) is None
         assert access_claims["sub"] == test_email
         assert refresh_claims["sub"] == test_email
         assert refresh_claims["typ"] == "refresh"
@@ -72,7 +73,7 @@ async def test_refresh_token_rotation_and_single_use():
         })
         assert signup_res.status_code == 201
         initial_refresh = signup_res.json()["refresh_token"]
-        initial_fam = decode_access_token(initial_refresh, check_revocation=False)["fam"]
+        initial_fam = decode_access_token(initial_refresh, check_revocation=False, expected_type="refresh")["fam"]
 
         # 1. Rotate token
         refresh_res = await client.post("/api/v1/auth/refresh", json={
@@ -84,7 +85,7 @@ async def test_refresh_token_rotation_and_single_use():
         new_refresh = rotate_data["refresh_token"]
 
         assert new_refresh != initial_refresh
-        new_fam = decode_access_token(new_refresh, check_revocation=False)["fam"]
+        new_fam = decode_access_token(new_refresh, check_revocation=False, expected_type="refresh")["fam"]
         assert new_fam == initial_fam, "Rotated refresh token must remain in the same family"
 
         # 2. Check old token status in database (must be marked revoked)

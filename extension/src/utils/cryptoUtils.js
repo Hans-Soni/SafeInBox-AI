@@ -42,12 +42,22 @@
    * @param {string} [saltStr] - Unique salt (e.g. user index_id or email).
    * @returns {Promise<CryptoKey>} Derived AES-256-GCM CryptoKey.
    */
-  async function deriveZeroKnowledgeKey(secret, saltStr = "safeinbox_zk_default_salt") {
+  async function _hashCacheKey(secret, saltStr) {
+    const cryptoObj = getCrypto();
+    const enc = new TextEncoder();
+    const digest = await cryptoObj.subtle.digest("SHA-256", enc.encode(`${saltStr}::${secret}`));
+    return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  async function deriveZeroKnowledgeKey(secret, saltStr) {
     if (!secret || typeof secret !== "string") {
       throw new TypeError("Encryption secret must be a non-empty string.");
     }
+    if (!saltStr || typeof saltStr !== "string") {
+      throw new TypeError("Encryption salt must be a non-empty string.");
+    }
 
-    const cacheKey = `${saltStr}::${secret}`;
+    const cacheKey = await _hashCacheKey(secret, saltStr);
     if (_derivedKeyCache.has(cacheKey)) {
       return _derivedKeyCache.get(cacheKey);
     }

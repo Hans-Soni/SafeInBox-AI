@@ -107,15 +107,30 @@ async def test_digest_send_and_preview_endpoints():
             ]
         }
 
-        # Test preview
-        preview_res = await client.post("/api/v1/digest/preview", json=payload)
+        # Unauthenticated /preview and /send MUST be rejected with 401
+        unauth_preview = await client.post("/api/v1/digest/preview", json=payload)
+        assert unauth_preview.status_code == 401
+        unauth_send = await client.post("/api/v1/digest/send", json=payload)
+        assert unauth_send.status_code == 401
+
+        # Register authenticated user first
+        signup_res = await client.post("/api/v1/auth/signup", json={
+            "email": "security.audit@safeinbox.ai",
+            "password": "M7$xK9#vL2@qW4!",
+            "full_name": "Digest Officer"
+        })
+        assert signup_res.status_code == 201, f"Signup failed: {signup_res.text}"
+        auth_headers = {"Authorization": f"Bearer {signup_res.json()['access_token']}"}
+
+        # Test authenticated preview
+        preview_res = await client.post("/api/v1/digest/preview", json=payload, headers=auth_headers)
         assert preview_res.status_code == 200
         preview_data = preview_res.json()
         assert "html" in preview_data
         assert "security.audit@safeinbox.ai" in preview_data["html"]
 
-        # Test send
-        send_res = await client.post("/api/v1/digest/send", json=payload)
+        # Test authenticated send
+        send_res = await client.post("/api/v1/digest/send", json=payload, headers=auth_headers)
         assert send_res.status_code == 200
         send_data = send_res.json()
         assert send_data["success"] is True
@@ -129,14 +144,10 @@ async def test_digest_send_and_preview_endpoints():
         unauth_res = await client.get("/api/v1/digest/history?user_email=security.audit@safeinbox.ai")
         assert unauth_res.status_code == 401
 
-        # Register authenticated user
-        signup_res = await client.post("/api/v1/auth/signup", json={
-            "email": "security.audit@safeinbox.ai",
-            "password": "M7$xK9#vL2@qW4!",
-            "full_name": "Digest Officer"
-        })
-        assert signup_res.status_code == 201, f"Signup failed: {signup_res.text}"
-        auth_headers = {"Authorization": f"Bearer {signup_res.json()['access_token']}"}
+        # Test cross-user /send IDOR (MUST be rejected with 403)
+        idor_send_payload = dict(payload, user_email="victim@safeinbox.ai")
+        idor_send = await client.post("/api/v1/digest/send", json=idor_send_payload, headers=auth_headers)
+        assert idor_send.status_code == 403
 
         # Test authenticated history retrieval
         hist_res = await client.get("/api/v1/digest/history?user_email=security.audit@safeinbox.ai", headers=auth_headers)
@@ -268,13 +279,21 @@ async def test_digest_forwards_copy_to_optional_senior_email(monkeypatch):
     monkeypatch.setattr(digest_service, "_send_digest_email_with_fallback", fake_send)
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        res = await client.post("/api/v1/digest/send", json={
-            "user_email": "analyst@safeinbox.ai",
+        signup_res = await client.post("/api/v1/auth/signup", json={
+            "email": "senior.fwd.analyst@safeinbox.ai",
+            "password": "T8$kM3#pQ9@vW2!",
+            "full_name": "Analyst One"
+        })
+        assert signup_res.status_code == 201, signup_res.text
+        auth_headers = {"Authorization": f"Bearer {signup_res.json()['access_token']}"}
+
+        res = await client.post("/api/v1/digest/send", headers=auth_headers, json={
+            "user_email": "senior.fwd.analyst@safeinbox.ai",
             "senior_email": "senior.lead@company.com",
             "user_name": "Analyst One",
             "period_start": "2026-12-01",
             "period_end": "2026-12-16",
-            "records": [{"sender": "hr@corp.com", "receiver": "analyst@safeinbox.ai", "subject": "Policy", "composite_risk": 5, "risk_level": "SAFE"}],
+            "records": [{"sender": "hr@corp.com", "receiver": "senior.fwd.analyst@safeinbox.ai", "subject": "Policy", "composite_risk": 5, "risk_level": "SAFE"}],
             "url_clicks": [{"url": "https://corp.com/policy", "defanged": "hxxps://corp[.]com/policy", "risk_score": 0, "risk_level": "SAFE"}],
             "attachment_actions": [{"filename": "handbook[.]pdf", "action_type": "downloaded", "risk_score": 0, "safety_score": 100, "risk_level": "SAFE"}],
         })
@@ -283,7 +302,7 @@ async def test_digest_forwards_copy_to_optional_senior_email(monkeypatch):
         assert data["success"] is True
         assert "senior.lead@company.com" in data["message"]
         assert len(sent_targets) == 2
-        assert sent_targets[0][0] == "analyst@safeinbox.ai"
+        assert sent_targets[0][0] == "senior.fwd.analyst@safeinbox.ai"
         assert sent_targets[1][0] == "senior.lead@company.com"
         assert "handbook[.]pdf" in sent_targets[1][2]
 

@@ -218,8 +218,23 @@ chrome.runtime.onConnect.addListener((port) => {
   });
 });
 
+function isExtensionOriginSender(sender) {
+  if (!sender || sender.id !== chrome.runtime.id) return false;
+  if (sender.tab) return false;
+  const extOrigin = typeof chrome.runtime.getURL === "function" ? chrome.runtime.getURL("") : "";
+  return !extOrigin || !sender.url || sender.url.startsWith(extOrigin);
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (!sender || sender.id !== chrome.runtime.id) {
+    return false;
+  }
+
   if (message && message.type === "EMAIL_TEXT_MODEL_STATUS") {
+    if (!isExtensionOriginSender(sender)) {
+      sendResponse({ ok: false, error: "Unauthorized sender." });
+      return false;
+    }
     emailModelAvailable = Boolean(message.modelAvailable);
     emailModelStatusKnown = true;
     sendResponse({ ok: true });
@@ -270,11 +285,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message && message.type === "URL_MODEL_STATUS") {
+    if (!isExtensionOriginSender(sender)) return false;
     modelAvailable = Boolean(message.modelAvailable);
     return false;
   }
 
   if (message && message.type === "TEST_CLOUD_BACKEND") {
+    if (!isExtensionOriginSender(sender)) {
+      sendResponse({ ok: false, error: "Unauthorized sender." });
+      return false;
+    }
     testCloudBackend(message.url).then(
       (status) => sendResponse({ ok: true, status }),
       (error) => sendResponse({ ok: false, error: error.message || "Failed to reach cloud backend." })
@@ -283,6 +303,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message && message.type === "GET_15DAY_DIGEST_DATA") {
+    if (!isExtensionOriginSender(sender)) {
+      sendResponse({ ok: false, error: "Unauthorized sender." });
+      return false;
+    }
     get15DayDigestData().then(
       (data) => sendResponse({ ok: true, data }),
       (error) => sendResponse({ ok: false, error: error.message || "Failed to load 15-day digest data." })
@@ -291,6 +315,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message && message.type === "DISPATCH_15DAY_DIGEST_NOW") {
+    if (!isExtensionOriginSender(sender)) {
+      sendResponse({ ok: false, error: "Unauthorized sender." });
+      return false;
+    }
     dispatch15DayDigestNow({ force: true, targetEmail: message.targetEmail, seniorEmail: message.seniorEmail }).then(
       (result) => sendResponse({ ok: true, result }),
       (error) => sendResponse({ ok: false, error: error.message || "Failed to dispatch 15-day digest." })
@@ -299,6 +327,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message && message.type === "PREVIEW_15DAY_DIGEST") {
+    if (!isExtensionOriginSender(sender)) {
+      sendResponse({ ok: false, error: "Unauthorized sender." });
+      return false;
+    }
     preview15DayDigest(message.targetEmail).then(
       (result) => sendResponse({ ok: true, result }),
       (error) => sendResponse({ ok: false, error: error.message || "Failed to generate digest preview." })
@@ -307,6 +339,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message && message.type === "RECORD_WEBMAIL_CLICK") {
+    const clickSourceUrl = sender.url || (sender.tab && sender.tab.url) || "";
+    if (!isExtensionOriginSender(sender) && (!sender.tab || !isSupportedWebmailUrl(clickSourceUrl))) {
+      sendResponse({ ok: false, error: "Unauthorized sender." });
+      return false;
+    }
     syncClickWithBackend(message.clickRecord).then(
       (saved) => sendResponse({ ok: true, saved }),
       (err) => sendResponse({ ok: false, error: err.message })
@@ -488,6 +525,24 @@ async function getAuthHeader() {
   });
 }
 
+async function getOrCreateClientZkMaterial() {
+  if (typeof chrome === "undefined" || !chrome.storage || !chrome.storage.local || typeof crypto === "undefined" || !crypto.getRandomValues) {
+    return null;
+  }
+  const res = await new Promise((r) => chrome.storage.local.get(["safeinbox_zk_master"], r));
+  if (res && res.safeinbox_zk_master && res.safeinbox_zk_master.secret && res.safeinbox_zk_master.salt) {
+    return res.safeinbox_zk_master;
+  }
+  const secBytes = new Uint8Array(32);
+  const saltBytes = new Uint8Array(16);
+  crypto.getRandomValues(secBytes);
+  crypto.getRandomValues(saltBytes);
+  const toHex = (arr) => Array.from(arr, (b) => b.toString(16).padStart(2, "0")).join("");
+  const material = { secret: toHex(secBytes), salt: toHex(saltBytes) };
+  await new Promise((r) => chrome.storage.local.set({ safeinbox_zk_master: material }, r));
+  return material;
+}
+
 async function syncClickWithBackend(clickRecord) {
   if (!clickRecord || !clickRecord.url) return false;
   const backendUrl = await getEffectiveBackendUrl();
@@ -518,21 +573,21 @@ async function syncClickWithBackend(clickRecord) {
   let isEncrypted = false;
   let encryptedPayload = null;
 
-  // Zero-Knowledge Client-Side Encryption (AES-256-GCM)
-  if (typeof SafeInboxCrypto !== "undefined" && (userToken || userEmail)) {
+  // Zero-Knowledge Client-Side Encryption (AES-256-GCM) using persistent device-local random key
+  if (typeof SafeInboxCrypto !== "undefined") {
     try {
-      const zkKey = await SafeInboxCrypto.deriveZeroKnowledgeKey(
-        userToken || userEmail,
-        userIndexId || userEmail
-      );
-      const sensitiveData = {
-        url: rawUrl,
-        defanged_url: defangedUrl,
-        email_subject: clickRecord.email_subject || null,
-        sender: clickRecord.sender || null
-      };
-      encryptedPayload = await SafeInboxCrypto.encryptZeroKnowledge(sensitiveData, zkKey);
-      isEncrypted = true;
+      const zkMaterial = await getOrCreateClientZkMaterial();
+      if (zkMaterial) {
+        const zkKey = await SafeInboxCrypto.deriveZeroKnowledgeKey(zkMaterial.secret, zkMaterial.salt);
+        const sensitiveData = {
+          url: rawUrl,
+          defanged_url: defangedUrl,
+          email_subject: clickRecord.email_subject || null,
+          sender: clickRecord.sender || null
+        };
+        encryptedPayload = await SafeInboxCrypto.encryptZeroKnowledge(sensitiveData, zkKey);
+        isEncrypted = true;
+      }
     } catch (cryptoErr) {
       console.warn("Client-side zero-knowledge encryption fallback:", cryptoErr);
     }
@@ -1874,7 +1929,6 @@ async function get15DayDigestData() {
       resolve({
         userEmail,
         userIndexId,
-        userToken,
         userName,
         periodStart,
         periodEnd,
@@ -1942,22 +1996,22 @@ async function dispatch15DayDigestNow({ force = false, targetEmail = null, senio
   // Get active backend URL
   const cloudUrl = await getEffectiveBackendUrl();
 
-  // Zero-Knowledge Client-Side Encryption of Digest Data
+  // Zero-Knowledge Client-Side Encryption of Digest Data using persistent device-local random key
   let isEncrypted = false;
   let encryptedDigestPayload = null;
-  if (typeof SafeInboxCrypto !== "undefined" && (data.userToken || effectiveEmail)) {
+  if (typeof SafeInboxCrypto !== "undefined") {
     try {
-      const zkKey = await SafeInboxCrypto.deriveZeroKnowledgeKey(
-        data.userToken || effectiveEmail,
-        data.userIndexId || effectiveEmail
-      );
-      const auditSummary = {
-        records: data.records,
-        url_clicks: data.urlClicks,
-        attachment_actions: data.attachmentActions || []
-      };
-      encryptedDigestPayload = await SafeInboxCrypto.encryptZeroKnowledge(auditSummary, zkKey);
-      isEncrypted = true;
+      const zkMaterial = await getOrCreateClientZkMaterial();
+      if (zkMaterial) {
+        const zkKey = await SafeInboxCrypto.deriveZeroKnowledgeKey(zkMaterial.secret, zkMaterial.salt);
+        const auditSummary = {
+          records: data.records,
+          url_clicks: data.urlClicks,
+          attachment_actions: data.attachmentActions || []
+        };
+        encryptedDigestPayload = await SafeInboxCrypto.encryptZeroKnowledge(auditSummary, zkKey);
+        isEncrypted = true;
+      }
     } catch (cryptoErr) {
       console.warn("Client-side digest zero-knowledge encryption fallback:", cryptoErr);
     }
@@ -1970,9 +2024,9 @@ async function dispatch15DayDigestNow({ force = false, targetEmail = null, senio
     user_name: data.userName,
     period_start: data.periodStart,
     period_end: data.periodEnd,
-    records: data.records,
-    url_clicks: data.urlClicks,
-    attachment_actions: data.attachmentActions || [],
+    records: isEncrypted ? [] : data.records,
+    url_clicks: isEncrypted ? [] : data.urlClicks,
+    attachment_actions: isEncrypted ? [] : (data.attachmentActions || []),
     is_encrypted: isEncrypted,
     encrypted_payload: encryptedDigestPayload
   };

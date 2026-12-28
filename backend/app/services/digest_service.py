@@ -416,20 +416,25 @@ async def purge_expired_15day_history(
     purged_attachment_actions = 0
 
     try:
-        # 1. Purge ScanAuditLog older than 15 days
-        stmt_audits = delete(ScanAuditLog).where(ScanAuditLog.created_at < cutoff)
+        # 1. Purge ScanAuditLog older than cutoff (scoped to user_email when user-initiated)
+        if user_email:
+            clean_email = user_email.strip().lower()
+            stmt_audits = delete(ScanAuditLog).where(
+                (ScanAuditLog.created_at < cutoff) & (ScanAuditLog.user_email == clean_email)
+            )
+        else:
+            stmt_audits = delete(ScanAuditLog).where(ScanAuditLog.created_at < cutoff)
         res_audits = await db.execute(stmt_audits)
         purged_audits = res_audits.rowcount if hasattr(res_audits, "rowcount") and res_audits.rowcount is not None else 0
     except Exception as e:
         logger.warning("Could not purge expired scan_audit_logs: %s", e)
 
     try:
-        # 2. Purge UrlClickLog older than 15 days
+        # 2. Purge UrlClickLog older than cutoff
         if user_email:
             clean_email = user_email.strip().lower()
             stmt_clicks = delete(UrlClickLog).where(
-                (UrlClickLog.clicked_at < cutoff) &
-                ((UrlClickLog.user_email == clean_email) | (UrlClickLog.user_email.is_(None)))
+                (UrlClickLog.clicked_at < cutoff) & (UrlClickLog.user_email == clean_email)
             )
         else:
             stmt_clicks = delete(UrlClickLog).where(UrlClickLog.clicked_at < cutoff)
@@ -641,7 +646,7 @@ async def _send_digest_email_with_fallback(
                 "to": to_email,
                 "subject": subject,
                 "html": html_report,
-                "secret": settings.APPS_SCRIPT_SECRET or "safeinbox_secret_key",
+                "secret": settings.APPS_SCRIPT_SECRET or "",
             }
             async with httpx.AsyncClient(follow_redirects=True, timeout=httpx.Timeout(12.0, connect=4.0)) as client:
                 resp = await client.post(settings.APPS_SCRIPT_URL, json=payload)
@@ -652,7 +657,7 @@ async def _send_digest_email_with_fallback(
         except Exception as err:
             logger.error("Failed to send Apps Script digest to %s: %s", to_email, err)
             status = "failed"
-            note = f"Google Apps Script dispatch failed: {str(err)}"
+            note = "Google Apps Script dispatch failed; check server logs."
 
     if settings.SMTP_HOST:
         try:
@@ -661,7 +666,7 @@ async def _send_digest_email_with_fallback(
             return "smtp", "sent", f"Sent successfully via SMTP to {to_email}"
         except Exception as err:
             logger.error("Failed to send SMTP digest to %s: %s", to_email, err)
-            return dispatch_mode, "failed", f"SMTP dispatch failed: {str(err)}"
+            return dispatch_mode, "failed", "SMTP dispatch failed; check server logs."
 
     logger.info("15-day digest for %s simulated (SMTP credentials not configured)", to_email)
     return dispatch_mode, status, note

@@ -26,8 +26,21 @@ logger = logging.getLogger(__name__)
 # Optional HTTPBearer scheme so endpoints can use standard OpenAPI docs
 http_bearer = HTTPBearer(auto_error=False)
 
-# In-memory revocation cache for revoked JWT token IDs (jti)
-_revoked_token_jtis: set[str] = set()
+# In-memory bounded revocation store: jti -> expiration timestamp
+_revoked_token_jtis: dict[str, float] = {}
+_REVOKED_JTI_MAX_SIZE = 50_000
+
+
+def _prune_revoked_jtis(now_ts: float | None = None) -> None:
+    """Remove expired jti entries and cap store size to bound memory."""
+    now = now_ts if now_ts is not None else time.time()
+    expired = [j for j, exp_ts in _revoked_token_jtis.items() if exp_ts <= now]
+    for j in expired:
+        _revoked_token_jtis.pop(j, None)
+    if len(_revoked_token_jtis) > _REVOKED_JTI_MAX_SIZE:
+        overflow = len(_revoked_token_jtis) - _REVOKED_JTI_MAX_SIZE
+        for j in list(_revoked_token_jtis.keys())[:overflow]:
+            _revoked_token_jtis.pop(j, None)
 
 # Pre-computed dummy scrypt hash for constant-time verification when user does not exist
 # This mathematically guarantees the execution time of invalid-email vs invalid-password
@@ -53,6 +66,20 @@ class AuthRateLimiter:
     def __init__(self):
         self._attempts: dict[str, list[float]] = defaultdict(list)
         self._lockouts: dict[str, float] = {}
+        self._last_cleanup: float = time.time()
+
+    def _cleanup_stale(self, now: float) -> None:
+        """Periodically purge expired lockouts and stale attempt windows."""
+        if now - self._last_cleanup < 60 and len(self._attempts) < 10_000:
+            return
+        self._last_cleanup = now
+        expired_locks = [k for k, exp in self._lockouts.items() if exp <= now]
+        for k in expired_locks:
+            self._lockouts.pop(k, None)
+        cutoff = now - 3600
+        stale_keys = [k for k, ts_list in self._attempts.items() if not ts_list or ts_list[-1] < cutoff]
+        for k in stale_keys:
+            self._attempts.pop(k, None)
 
     def is_rate_limited(
         self,
@@ -66,6 +93,7 @@ class AuthRateLimiter:
         Returns (is_limited, seconds_remaining).
         """
         now = time.time()
+        self._cleanup_stale(now)
         # 1. Check active lockout
         if key in self._lockouts:
             remaining = int(self._lockouts[key] - now)
@@ -217,8 +245,11 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
     # Default token lifetime is strictly 7 days (weekly re-login requirement)
     expire = now + (expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES))
 
-    # Embed unique cryptographic token ID (jti) for explicit revocation support
+    # Embed unique cryptographic token ID (jti) and explicit token type
     to_encode.update({
+        "typ": "access",
+        "iss": "safeinbox-ai",
+        "aud": "safeinbox-ai-client",
         "exp": int(expire.timestamp()),
         "iat": int(now.timestamp()),
         "jti": secrets.token_hex(16),
@@ -236,8 +267,12 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
     return f"{header_b64}.{payload_b64}.{sig_b64}"
 
 
-def decode_access_token(token: str, check_revocation: bool = True) -> Optional[dict]:
-    """Verify signature, algorithm, expiration (7-day cutoff), and revocation status."""
+def decode_access_token(
+    token: str,
+    check_revocation: bool = True,
+    expected_type: Optional[str] = "access",
+) -> Optional[dict]:
+    """Verify signature, algorithm, token type, expiration, and revocation status."""
     try:
         parts = token.strip().split(".")
         if len(parts) != 3:
@@ -256,13 +291,25 @@ def decode_access_token(token: str, check_revocation: bool = True) -> Optional[d
             return None
 
         payload = json.loads(_b64url_decode(payload_b64).decode("utf-8"))
+
+        # Enforce token type separation (prevents refresh tokens being used as access tokens)
+        if expected_type is not None:
+            tok_typ = payload.get("typ")
+            if tok_typ != expected_type:
+                return None
+
+        now_ts = datetime.now(timezone.utc).timestamp()
         exp = payload.get("exp")
-        if exp and datetime.now(timezone.utc).timestamp() > exp:
-            return None  # Expired (weekly session expired)
+        if not isinstance(exp, (int, float)) or now_ts > exp:
+            return None  # Missing or expired exp claim
 
         jti = payload.get("jti")
-        if check_revocation and jti and jti in _revoked_token_jtis:
-            return None  # Revoked on sign-out
+        if check_revocation and jti:
+            rev_exp = _revoked_token_jtis.get(jti)
+            if rev_exp is not None:
+                if rev_exp > now_ts:
+                    return None  # Revoked on sign-out
+                _revoked_token_jtis.pop(jti, None)
 
         return payload
     except Exception:
@@ -270,17 +317,25 @@ def decode_access_token(token: str, check_revocation: bool = True) -> Optional[d
 
 
 def revoke_token(token: str) -> bool:
-    """Revoke an active token by adding its jti to the revocation store."""
-    payload = decode_access_token(token, check_revocation=False)
+    """Revoke an active token by adding its jti to the bounded revocation store."""
+    payload = decode_access_token(token, check_revocation=False, expected_type=None)
     if payload and "jti" in payload:
-        _revoked_token_jtis.add(payload["jti"])
+        _prune_revoked_jtis()
+        exp_ts = float(payload.get("exp") or (time.time() + 86400))
+        _revoked_token_jtis[payload["jti"]] = exp_ts
         return True
     return False
 
 
 def is_token_revoked(jti: str) -> bool:
     """Check if a specific jti identifier has been revoked."""
-    return jti in _revoked_token_jtis
+    rev_exp = _revoked_token_jtis.get(jti)
+    if rev_exp is None:
+        return False
+    if rev_exp <= time.time():
+        _revoked_token_jtis.pop(jti, None)
+        return False
+    return True
 
 
 def hash_token(raw_token: str) -> str:
@@ -385,7 +440,7 @@ async def rotate_refresh_token(
     5. Mark old token revoked, generate new short-lived access token and new rotated refresh token.
     Returns (new_access_token, new_refresh_token, user).
     """
-    claims = decode_access_token(raw_refresh_token, check_revocation=False)
+    claims = decode_access_token(raw_refresh_token, check_revocation=False, expected_type="refresh")
     if not claims or claims.get("typ") != "refresh":
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -395,11 +450,19 @@ async def rotate_refresh_token(
     family_id = claims.get("fam")
     token_hash = hash_token(raw_refresh_token)
 
-    # O(1) indexed query by token_hash
+    # Atomic conditional revocation prevents concurrent refresh race conditions
+    upd_stmt = (
+        update(RefreshToken)
+        .where((RefreshToken.token_hash == token_hash) & (RefreshToken.is_revoked == False))
+        .values(is_revoked=True)
+    )
+    upd_res = await db.execute(upd_stmt)
+    claimed = (upd_res.rowcount if hasattr(upd_res, "rowcount") and upd_res.rowcount is not None else 0) == 1
+
     res = await db.execute(select(RefreshToken).where(RefreshToken.token_hash == token_hash))
     record = res.scalar_one_or_none()
 
-    if not record or record.is_revoked:
+    if not record or not claimed:
         # Token reuse detected! Invalidate the entire token family immediately
         if family_id:
             await revoke_family_tokens(db, family_id)
@@ -513,12 +576,15 @@ async def get_current_user(
             detail="User account is deactivated."
         )
 
-    if user.locked_until and user.locked_until > datetime.now(timezone.utc):
-        rem = int((user.locked_until - datetime.now(timezone.utc)).total_seconds())
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Account is temporarily locked due to failed sign-in attempts. Try again in {rem} seconds."
-        )
+    if user.locked_until:
+        locked_until = user.locked_until if user.locked_until.tzinfo is not None else user.locked_until.replace(tzinfo=timezone.utc)
+        now_utc = datetime.now(timezone.utc)
+        if locked_until > now_utc:
+            rem = int((locked_until - now_utc).total_seconds())
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Account is temporarily locked due to failed sign-in attempts. Try again in {rem} seconds."
+            )
 
     return user
 

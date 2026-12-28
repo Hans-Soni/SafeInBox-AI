@@ -52,17 +52,24 @@ class AttachmentActionItem(BaseModel):
 
 class DigestSendRequest(BaseModel):
     """Payload to dispatch 15-day security record to specific user email."""
-    user_email: str = Field(..., description="Target user email address")
-    senior_email: Optional[str] = Field(default=None, description="Optional senior/supervisor email to forward the 15-day report to")
-    user_index_id: Optional[str] = Field(default=None, description="Unique index ID for user/email tracking")
-    user_name: Optional[str] = "SafeInbox AI User"
-    period_start: str = Field(..., description="Start of 15-day time-slab window")
-    period_end: str = Field(..., description="End of 15-day time-slab window")
-    records: List[EmailRecordItem] = Field(default_factory=list, description="All email threat reports in 15 days")
-    url_clicks: List[UrlClickItem] = Field(default_factory=list, description="All webmail URL clicks in 15 days")
-    attachment_actions: List[AttachmentActionItem] = Field(default_factory=list, description="All attachment downloads/opens in 15 days")
+    user_email: str = Field(..., max_length=320, description="Target user email address")
+    senior_email: Optional[str] = Field(default=None, max_length=320, description="Optional senior/supervisor email to forward the 15-day report to")
+    user_index_id: Optional[str] = Field(default=None, max_length=64, description="Unique index ID for user/email tracking")
+    user_name: Optional[str] = Field(default="SafeInbox AI User", max_length=120)
+    period_start: str = Field(..., max_length=32, description="Start of 15-day time-slab window")
+    period_end: str = Field(..., max_length=32, description="End of 15-day time-slab window")
+    records: List[EmailRecordItem] = Field(default_factory=list, max_length=500, description="All email threat reports in 15 days")
+    url_clicks: List[UrlClickItem] = Field(default_factory=list, max_length=500, description="All webmail URL clicks in 15 days")
+    attachment_actions: List[AttachmentActionItem] = Field(default_factory=list, max_length=500, description="All attachment downloads/opens in 15 days")
     is_encrypted: bool = False
-    encrypted_payload: Optional[str] = None
+    encrypted_payload: Optional[str] = Field(default=None, max_length=500_000)
+
+    @field_validator("user_name", "period_start", "period_end")
+    @classmethod
+    def strip_header_crlf(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        return value.replace("\r", "").replace("\n", "").strip()
 
     @field_validator("user_email")
     @classmethod

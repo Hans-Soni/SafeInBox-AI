@@ -48,3 +48,7 @@ data/models/*
 .env
 *.env
 backend/.env
+*.pem
+*.key
+*.p12
+*service-account*.json

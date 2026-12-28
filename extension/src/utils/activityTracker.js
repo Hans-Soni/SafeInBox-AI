@@ -65,21 +65,20 @@
         });
       });
     }
-    try {
-      const raw = localStorage.getItem("safeinbox_auth");
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
-    }
+    return null;
   }
 
   async function getBackendUrl() {
     let url = "https://safeinbox-ai.onrender.com";
     if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
       const res = await new Promise((r) => chrome.storage.local.get(["cloudBackendUrl"], r));
-      if (res && res.cloudBackendUrl) url = res.cloudBackendUrl;
+      if (res && res.cloudBackendUrl) url = String(res.cloudBackendUrl).trim();
     }
-    return url.replace(/\/+$/, "");
+    const clean = url.replace(/\/+$/, "");
+    if (!clean.startsWith("https://") && !clean.startsWith("http://localhost") && !clean.startsWith("http://127.0.0.1")) {
+      return "https://safeinbox-ai.onrender.com";
+    }
+    return clean;
   }
 
   async function encryptIfPossible(dataObj, auth) {

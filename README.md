@@ -210,8 +210,7 @@ Every folder in this repository includes its own detailed `README.md` documentin
 | File | Purpose |
 | :--- | :--- |
 | `README.md` | Master project guide, visual showcase, setup instructions, and full directory index (this file). |
-| `AGENTS.md` | Engineering rules (browser extension autonomy, `PROJECT_CONTEXT.md` update discipline). |
-| `PROJECT_CONTEXT.md` | Living architectural state, ML model metrics, and chronological change log with test results. |
+| `AGENTS.md` | Engineering rules (browser extension autonomy and preservation). |
 | `PRIVACY_POLICY.md` | Zero-leak privacy policy (no raw email body/PII storage, SHA-256 digests, 30-day retention). |
 | `package.json` / `package-lock.json` | Node.js scripts (`test`, `check:email-demo`, `package:extension`, `postinstall`) and `onnxruntime-web` dependency. |
 | `docker-compose.yml` | Local multi-container stack spinning up PostgreSQL 16 (loopback-bound) and the FastAPI backend. |

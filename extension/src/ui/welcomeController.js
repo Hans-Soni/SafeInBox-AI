@@ -198,7 +198,11 @@
   }
 
   function getBackendUrl() {
-    return cachedBackendUrl || "https://safeinbox-ai.onrender.com";
+    const raw = (cachedBackendUrl || "https://safeinbox-ai.onrender.com").trim().replace(/\/+$/, "");
+    if (!raw.startsWith("https://") && !raw.startsWith("http://localhost") && !raw.startsWith("http://127.0.0.1")) {
+      return "https://safeinbox-ai.onrender.com";
+    }
+    return raw;
   }
 
   async function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
@@ -585,6 +589,7 @@
 
       const macAddress = detectHardwareMac();
       let token = null;
+      let refreshToken = null;
       let user = null;
       let clientIp = "127.0.0.1 (Local Verified)";
       let agreedAt = new Date().toISOString();
@@ -650,7 +655,7 @@
         }
 
         token = data.access_token;
-        let refreshToken = data.refresh_token || null;
+        refreshToken = data.refresh_token || null;
         user = data.user;
         if (data.terms_consent) {
           clientIp = data.terms_consent.ip_address || clientIp;
@@ -707,7 +712,7 @@
       try {
         const localUsers = await getRegisteredUsers();
         if (!localUsers[email]) {
-          const salt = Date.now().toString(36) + Math.random().toString(36);
+          const salt = generateCryptoSalt();
           const passwordHash = await hashPasswordLocal(password, salt);
           localUsers[email] = {
             email,

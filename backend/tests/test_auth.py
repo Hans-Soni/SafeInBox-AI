@@ -157,8 +157,13 @@ async def test_terms_and_conditions_consent_logging():
         assert "ip_address" in data_signup["terms_consent"]
         assert "agreed_at" in data_signup["terms_consent"]
 
-        # 2. Check consent status query
-        status_res = await client.get("/api/v1/auth/terms-consent/status?email=compliance@safeinbox.ai")
+        # 2. Check consent status query (requires authenticated Bearer token)
+        unauth_status = await client.get("/api/v1/auth/terms-consent/status?email=compliance@safeinbox.ai")
+        assert unauth_status.status_code == 401
+        status_res = await client.get(
+            "/api/v1/auth/terms-consent/status?email=compliance@safeinbox.ai",
+            headers={"Authorization": f"Bearer {data_signup['access_token']}"}
+        )
         assert status_res.status_code == 200
         assert status_res.json()["consented"] is True
         assert status_res.json()["terms_version"] == "1.0.0"

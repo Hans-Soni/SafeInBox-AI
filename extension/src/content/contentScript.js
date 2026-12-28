@@ -22,6 +22,9 @@ const _urlScanCache = new Map();
 // Message listeners for the Side Panel and background service worker.
 // =============================================================================
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  if (!sender || sender.id !== chrome.runtime.id || !request || typeof request !== "object") {
+    return false;
+  }
   if (request.action === "highlight_threat_links") {
     highlightSuspiciousLinks(request.threatUrls || []);
     sendResponse({ status: "ok" });

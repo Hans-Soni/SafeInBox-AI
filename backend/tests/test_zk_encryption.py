@@ -85,13 +85,9 @@ async def test_zk_encrypted_digest_dispatch_and_history():
             "encrypted_payload": mock_encrypted_digest
         }
 
-        # 1. Send digest request
-        res = await client.post("/api/v1/digest/send", json=digest_payload)
-        assert res.status_code == 200, res.text
-        send_resp = res.json()
-        assert send_resp["success"] is True
-
-        # 2. Retrieve digest history - unauthenticated MUST fail with 401
+        # 1. Unauthenticated /digest/send and /digest/history MUST fail with 401
+        unauth_send = await client.post("/api/v1/digest/send", json=digest_payload)
+        assert unauth_send.status_code == 401
         unauth_hist = await client.get("/api/v1/digest/history", params={"user_email": test_email})
         assert unauth_hist.status_code == 401
 
@@ -101,7 +97,14 @@ async def test_zk_encrypted_digest_dispatch_and_history():
             "password": "StrongPassword2026!",
             "full_name": "ZK Tester"
         })
+        assert signup_res.status_code == 201, signup_res.text
         auth_headers = {"Authorization": f"Bearer {signup_res.json()['access_token']}"}
+
+        # 2. Send authenticated encrypted digest request
+        res = await client.post("/api/v1/digest/send", json=digest_payload, headers=auth_headers)
+        assert res.status_code == 200, res.text
+        send_resp = res.json()
+        assert send_resp["success"] is True
 
         # Retrieve digest history with valid auth
         res_hist = await client.get("/api/v1/digest/history", params={"user_email": test_email}, headers=auth_headers)

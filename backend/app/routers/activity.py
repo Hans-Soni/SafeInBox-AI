@@ -41,6 +41,9 @@ async def log_email_open(
     if current_user is not None:
         payload.user_email = current_user.email
         payload.user_index_id = current_user.index_id
+    else:
+        payload.user_email = "anonymous@safeinbox.local"
+        payload.user_index_id = generate_user_index_id("anonymous@safeinbox.local")
     entry = await record_email_open(db=db, payload=payload)
     return EmailOpenResponse(
         id=entry.id,
@@ -70,6 +73,9 @@ async def log_attachment_action(
     if current_user is not None:
         payload.user_email = current_user.email
         payload.user_index_id = current_user.index_id
+    else:
+        payload.user_email = "anonymous@safeinbox.local"
+        payload.user_index_id = generate_user_index_id("anonymous@safeinbox.local")
     entry = await record_attachment_action(db=db, payload=payload)
     return AttachmentActionResponse(
         id=entry.id,
@@ -100,7 +106,10 @@ async def log_url_click(
     if current_user is not None:
         payload.user_email = current_user.email
         payload.user_index_id = current_user.index_id
-    return await record_click(payload=payload, db=db)
+    else:
+        payload.user_email = "anonymous@safeinbox.local"
+        payload.user_index_id = generate_user_index_id("anonymous@safeinbox.local")
+    return await record_click(payload=payload, current_user=current_user, db=db)
 
 
 @router.post("/batch", response_model=ActivityBatchResponse, status_code=status.HTTP_201_CREATED)

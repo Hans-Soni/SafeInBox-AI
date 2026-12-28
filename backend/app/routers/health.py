@@ -20,8 +20,8 @@ async def health_check(db: AsyncSession = Depends(get_db)) -> HealthResponse:
     db_status = "connected"
     try:
         await db.execute(text("SELECT 1"))
-    except Exception as exc:
-        db_status = f"unhealthy: {exc}"
+    except Exception:
+        db_status = "unhealthy"
 
     return HealthResponse(
         status="healthy" if db_status == "connected" else "degraded",

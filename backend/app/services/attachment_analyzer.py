@@ -78,9 +78,9 @@ WHITESPACE_PADDING_RE = re.compile(
     r"\.[a-zA-Z0-9]{2,5}\s{5,}\.[a-zA-Z0-9]{2,5}"
 )
 
-# Mentioned attachment pattern in body text
+# Mentioned attachment pattern in body text (bounded repetition to prevent ReDoS)
 ATTACHMENT_MENTION_RE = re.compile(
-    r"(?i)(?:attached|attachment|enclosed|see attached|download file)\s*[:=]?\s*['\"]?([a-zA-Z0-9_\-\. ]+\.[a-zA-Z0-9]{2,10}(?:\.[a-zA-Z0-9]{2,10})?)['\"]?"
+    r"(?i)(?:attached|attachment|enclosed|see attached|download file)\s*[:=]?\s*['\"]?([a-zA-Z0-9_\-\. ]{1,128}\.[a-zA-Z0-9]{2,10}(?:\.[a-zA-Z0-9]{2,10})?)['\"]?"
 )
 
 

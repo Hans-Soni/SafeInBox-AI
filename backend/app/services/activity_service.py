@@ -225,11 +225,11 @@ async def record_activity_batch(
         db.add(entry)
         emails_added += 1
 
-    # 2. Ingest URL clicks
+    # 2. Ingest URL clicks (always bind to authenticated user or anonymous, never trust per-item user_email)
     for click in batch.url_clicks:
-        raw_email = click.get("user_email") or current_user_email or "anonymous@safeinbox.local"
+        raw_email = current_user_email or "anonymous@safeinbox.local"
         user_email = raw_email.strip().lower()
-        resolved_idx = click.get("user_index_id") or generate_user_index_id(user_email)
+        resolved_idx = generate_user_index_id(user_email)
         raw_url = str(click.get("url", ""))[:4096]
         defanged = click.get("defanged_url") or defang_text(raw_url)
         url_hash = hashlib.sha256(raw_url.encode("utf-8")).hexdigest()

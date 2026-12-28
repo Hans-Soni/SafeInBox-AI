@@ -2,14 +2,14 @@
 
 import hashlib
 import time
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.models.threat import ThreatURL, ScanAuditLog, UrlClickLog
 from app.models.user import User, generate_user_index_id
-from app.services.auth_service import get_current_user
+from app.services.auth_service import get_current_user, get_optional_user
 from app.services.community_service import get_community_intel
 from app.schemas.url_scan import (
     URLScanRequest,
@@ -169,15 +169,20 @@ async def scan_url(
 @router.post("/click", response_model=UrlClickResponse, status_code=status.HTTP_201_CREATED)
 async def record_click(
     payload: UrlClickCreate,
+    current_user: User | None = Depends(get_optional_user),
     db: AsyncSession = Depends(get_db)
 ) -> UrlClickResponse:
     """Record a user click on an email hyperlink in the persistent database with user index ID tracking."""
+    bound_email = current_user.email.strip().lower() if current_user is not None else "anonymous@safeinbox.local"
+    resolved_index_id = (
+        current_user.index_id if current_user is not None and current_user.index_id
+        else generate_user_index_id(bound_email)
+    )
     url_hash = sha256_hash(payload.url)
     defanged = payload.defanged_url or defang_url(payload.url)
-    resolved_index_id = payload.user_index_id or (generate_user_index_id(payload.user_email) if payload.user_email else None)
 
     click_entry = UrlClickLog(
-        user_email=payload.user_email,
+        user_email=bound_email,
         user_index_id=resolved_index_id,
         url=payload.url[:4096],
         defanged_url=defanged[:4096],
@@ -214,7 +219,7 @@ async def record_click(
 async def get_clicks(
     user_email: str | None = None,
     user_index_id: str | None = None,
-    limit: int = 100,
+    limit: int = Query(100, ge=1, le=500),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ) -> list[UrlClickResponse]:
@@ -261,12 +266,17 @@ async def get_clicks(
 @router.post("/audit", response_model=ScanAuditResponse, status_code=status.HTTP_201_CREATED)
 async def record_audit(
     payload: ScanAuditCreate,
+    current_user: User | None = Depends(get_optional_user),
     db: AsyncSession = Depends(get_db)
 ) -> ScanAuditResponse:
     """Record a zero-PII scan audit log in the persistent database with optional user index ID."""
-    resolved_index_id = payload.user_index_id or (generate_user_index_id(payload.user_email) if payload.user_email else None)
+    bound_email = current_user.email.strip().lower() if current_user is not None else "anonymous@safeinbox.local"
+    resolved_index_id = (
+        current_user.index_id if current_user is not None and current_user.index_id
+        else generate_user_index_id(bound_email)
+    )
     audit_entry = ScanAuditLog(
-        user_email=payload.user_email,
+        user_email=bound_email,
         user_index_id=resolved_index_id,
         scan_type=payload.scan_type.upper()[:16],
         content_hash=payload.content_hash[:64],

@@ -63,17 +63,30 @@ def is_shortener_domain(hostname: str) -> bool:
     return host in SHORTENER_DOMAINS or any(host.endswith(f".{d}") for d in SHORTENER_DOMAINS)
 
 
+_CGNAT_NET = ipaddress.ip_network("100.64.0.0/10")
+_NAT64_NET = ipaddress.ip_network("64:ff9b::/96")
+
+
 def is_safe_public_ip(ip_str: str) -> bool:
-    """Strict SSRF defense: verifies that an IP is not private, loopback, or link-local."""
+    """Strict SSRF defense: verifies that an IP is globally routable and not private, loopback, CGNAT, or link-local."""
     try:
         ip = ipaddress.ip_address(ip_str)
-        return not (
-            ip.is_private
-            or ip.is_loopback
-            or ip.is_link_local
-            or ip.is_multicast
-            or ip.is_reserved
-            or ip.is_unspecified
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped
+        if isinstance(ip, ipaddress.IPv4Address) and ip in _CGNAT_NET:
+            return False
+        if isinstance(ip, ipaddress.IPv6Address) and ip in _NAT64_NET:
+            return False
+        return bool(
+            ip.is_global
+            and not (
+                ip.is_private
+                or ip.is_loopback
+                or ip.is_link_local
+                or ip.is_multicast
+                or ip.is_reserved
+                or ip.is_unspecified
+            )
         )
     except ValueError:
         return False
@@ -81,12 +94,16 @@ def is_safe_public_ip(ip_str: str) -> bool:
 
 def is_safe_target_url(url: str) -> bool:
     """Validate scheme, host, and prevent SSRF against internal/cloud infrastructure."""
+    if not url or "\\" in url:
+        return False
     try:
         parsed = urllib.parse.urlparse(url)
     except Exception:
         return False
 
     if parsed.scheme.lower() not in ("http", "https"):
+        return False
+    if parsed.username is not None or parsed.password is not None or "@" in (parsed.netloc or ""):
         return False
 
     host = (parsed.hostname or "").strip().lower()
@@ -157,7 +174,7 @@ async def unroll_redirect_chain(
         # 2. If it is a shortlink or redirect service, trace HTTP redirect hops
         if is_shortlink or any(init_host == d or init_host.endswith(f".{d}") for d in PARAM_REDIRECT_DOMAINS):
             async with httpx.AsyncClient(
-                verify=False,
+                verify=True,
                 follow_redirects=False,
                 timeout=timeout,
                 headers={"User-Agent": "SafeInbox-AI-Scanner/1.1 (Threat Intelligence)"}
@@ -167,27 +184,35 @@ async def unroll_redirect_chain(
                         is_ssrf_blocked = True
                         break
 
-                    # Check DNS resolution for SSRF
+                    # Check DNS resolution for SSRF (never connect if DNS fails)
                     parsed_cur = urllib.parse.urlparse(current_url)
                     cur_host = parsed_cur.hostname or ""
                     try:
                         resolved_ips = socket.getaddrinfo(cur_host, None)
-                        if any(not is_safe_public_ip(entry[4][0]) for entry in resolved_ips):
+                        if not resolved_ips or any(not is_safe_public_ip(entry[4][0]) for entry in resolved_ips):
                             is_ssrf_blocked = True
                             break
+                    except socket.gaierror as dns_err:
+                        error_msg = f"DNS resolution failed: {dns_err}"
+                        break
                     except Exception:
-                        pass
+                        is_ssrf_blocked = True
+                        break
 
                     try:
                         resp = await client.head(current_url)
-                        if resp.status_code == 405:  # Method Not Allowed -> fallback to GET
-                            resp = await client.get(current_url)
+                        status_code = resp.status_code
+                        location_hdr = resp.headers.get("Location")
+                        if status_code == 405:  # Method Not Allowed -> stream GET headers only
+                            async with client.stream("GET", current_url) as stream_resp:
+                                status_code = stream_resp.status_code
+                                location_hdr = stream_resp.headers.get("Location")
                     except Exception as exc:
                         error_msg = str(exc)
                         break
 
-                    if resp.status_code in (301, 302, 303, 307, 308) and "Location" in resp.headers:
-                        loc = resp.headers["Location"].strip()
+                    if status_code in (301, 302, 303, 307, 308) and location_hdr:
+                        loc = location_hdr.strip()
                         next_url = urllib.parse.urljoin(current_url, loc)
 
                         if next_url in hops:

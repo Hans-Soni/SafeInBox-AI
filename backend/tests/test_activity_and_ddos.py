@@ -341,6 +341,13 @@ async def test_endpoint_rate_limits_login_signup_logout_and_sensitive_routes():
             assert res_otp_429.status_code == 429
 
             # 3. Digest send (/api/v1/digest/send) per-user rate limit: 5/300s -> 6th returns 429
+            digest_signup = await client.post("/api/v1/auth/signup", json={
+                "email": "digest_rl@example.com",
+                "password": "RateLimit#2026!Pass",
+                "full_name": "Digest RL"
+            })
+            assert digest_signup.status_code == 201, digest_signup.text
+            digest_headers = {"Authorization": f"Bearer {digest_signup.json()['access_token']}"}
             digest_payload = {
                 "user_email": "digest_rl@example.com",
                 "period_start": "2026-11-23",
@@ -349,9 +356,9 @@ async def test_endpoint_rate_limits_login_signup_logout_and_sensitive_routes():
                 "url_clicks": []
             }
             for _ in range(5):
-                res = await client.post("/api/v1/digest/send", json=digest_payload)
+                res = await client.post("/api/v1/digest/send", json=digest_payload, headers=digest_headers)
                 assert res.status_code == 200
-            res_digest_429 = await client.post("/api/v1/digest/send", json=digest_payload)
+            res_digest_429 = await client.post("/api/v1/digest/send", json=digest_payload, headers=digest_headers)
             assert res_digest_429.status_code == 429
 
             # 4. Feedback (/api/v1/feedback) IP rate limit: 30/60s -> 31st returns 429

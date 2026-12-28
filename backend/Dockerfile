@@ -1,18 +1,26 @@
 # SafeInbox AI - Cloud Backend Dockerfile
-# Optimized and hardened for Google Cloud Run (non-root user, TCP 8080)
+# Multi-stage hardened build for Cloud Run / Render (non-root user, TCP 8080, no build tools in runtime)
 
-FROM python:3.12-slim
+FROM python:3.12-slim AS builder
 
-WORKDIR /app
+WORKDIR /build
 
-# Install compilation tools for binary extensions (asyncpg / greenlet)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     && rm -rf /var/lib/apt/lists/*
 
-# Install python dependencies directly into the system environment
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --upgrade pip && pip install --no-cache-dir -r requirements.txt
+
+FROM python:3.12-slim AS runtime
+
+WORKDIR /app
+
+COPY --from=builder /opt/venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
 
 # Create unprivileged non-root user
 RUN useradd --create-home --shell /bin/bash appuser

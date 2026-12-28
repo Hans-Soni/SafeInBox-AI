@@ -415,7 +415,7 @@ async def dispatch_otp_email(
                 "subject": subject,
                 "html": html_content,
                 "text": text_content,
-                "secret": settings.APPS_SCRIPT_SECRET or "safeinbox_secret_key"
+                "secret": settings.APPS_SCRIPT_SECRET or ""
             }
             client = _get_apps_script_client()
             resp = await client.post(settings.APPS_SCRIPT_URL, json=payload)

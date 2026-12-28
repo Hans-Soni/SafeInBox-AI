@@ -3028,7 +3028,11 @@ function initAuthManager() {
         const userEmail = (authData && authData.safeinbox_auth && authData.safeinbox_auth.user && authData.safeinbox_auth.user.email) || "";
         if (!token) throw new Error("Authentication required.");
 
-        if (!token.startsWith("local_token_")) {
+        if (token.startsWith("local_token_")) {
+          throw new Error("Offline session detected. Connect to the backend server to securely update your password.");
+        }
+
+        {
           const baseUrl = getBackendBaseUrl();
           let resp;
           try {
@@ -3528,7 +3532,7 @@ async function scanBatchLinks(links) {
       div.className = "evidence-item high";
       div.innerHTML = `
         <div class="evidence-item-top">
-          <span class="evidence-rule-id">${f.rule_id}</span>
+          <span class="evidence-rule-id">${escapeHtml(f.rule_id)}</span>
           <span class="evidence-severity high">HIGH</span>
         </div>
         <div class="evidence-text">${escapeHtml(f.evidence)}</div>`;
@@ -4002,7 +4006,7 @@ function renderResults(res) {
         item.innerHTML = `
           <div style="display: flex; justify-content: space-between; align-items: center;">
             <span style="font-size: 11.5px; font-weight: 700; color: ${isBad ? "#fca5a5" : "#f8fafc"}; font-family: monospace;">📎 ${escapeHtml(att.defanged_name || att.filename)}</span>
-            <span style="font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px; background: ${isBad ? "#ef4444" : "rgba(16, 185, 129, 0.2)"}; color: ${isBad ? "#ffffff" : "#6ee7b7"};">${escapeHtml(att.threat_type)} (${att.risk_score}%)</span>
+            <span style="font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px; background: ${isBad ? "#ef4444" : "rgba(16, 185, 129, 0.2)"}; color: ${isBad ? "#ffffff" : "#6ee7b7"};">${escapeHtml(att.threat_type)} (${Number(att.risk_score) || 0}%)</span>
           </div>
           <div style="font-size: 11px; color: #cbd5e1; line-height: 1.35;">${escapeHtml(att.details)}</div>
         `;
@@ -4359,13 +4363,14 @@ function renderResults(res) {
   } else {
     const evFrag = document.createDocumentFragment();
     findings.forEach(f => {
-      const sev = (f.severity || "MEDIUM").toLowerCase();
+      const rawSev = String(f.severity || "MEDIUM").toLowerCase();
+      const sev = ["critical", "high", "medium", "low", "info"].includes(rawSev) ? rawSev : "medium";
       const div = document.createElement("div");
       div.className = `evidence-item ${sev}`;
       div.innerHTML = `
         <div class="evidence-item-top">
-          <span class="evidence-rule-id">${f.rule_id || "THREAT_RULE"}</span>
-          <span class="evidence-severity ${sev}">${f.severity || "INFO"}</span>
+          <span class="evidence-rule-id">${escapeHtml(f.rule_id || "THREAT_RULE")}</span>
+          <span class="evidence-severity ${sev}">${escapeHtml(f.severity || "INFO")}</span>
         </div>
         <div class="evidence-text">${escapeHtml(f.evidence || "")}</div>
         ${f.remediation ? `<div class="evidence-remediation">${escapeHtml(f.remediation)}</div>` : ""}`;
