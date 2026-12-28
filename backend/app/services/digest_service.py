@@ -358,6 +358,7 @@ def generate_digest_html(
                             <td style="background:#030712;border-top:1px solid #1e293b;padding:20px 24px;text-align:center;font-size:11px;color:#64748b;">
                                 <p style="margin:0 0 6px 0;">SafeInbox AI &bull; Autonomous Client-Side Threat Intelligence</p>
                                 <p style="margin:0 0 6px 0;">This scheduled report is automatically generated every 15 days for your account. Confidential &amp; Encrypted.</p>
+                                <p style="margin:0 0 6px 0;">Contact Team: <a href="mailto:safeinboxai@gmail.com" style="color:#38bdf8;text-decoration:none;">safeinboxai@gmail.com</a></p>
                                 <p style="margin:6px 0 0 0;color:#94a3b8;font-size:11px;line-height:1.4;">
                                     ⏳ <strong>30-Day Retention &amp; 15-Day Digest:</strong> Scanned email audit records and URL click history are retained for 30 days, while each scheduled email digest summarizes the last 15 days.
                                 </p>

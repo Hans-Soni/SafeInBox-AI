@@ -373,3 +373,42 @@ async def test_endpoint_rate_limits_login_signup_logout_and_sensitive_routes():
             assert res_fb_429.status_code == 429
     finally:
         auth_limiter.reset()
+
+
+@pytest.mark.asyncio
+async def test_scan_traffic_does_not_trigger_429_on_feedback():
+    """Verify 35 /scan/url requests do not starve /api/v1/feedback into HTTP 429."""
+    from app.middleware.ddos_protection import ddos_limiter
+    from app.models.user import User
+    from app.services.auth_service import hash_password, auth_limiter
+
+    ddos_limiter.reset()
+    auth_limiter.reset()
+    ddos_limiter.enabled = True
+    try:
+        async with AsyncSessionLocal() as session:
+            if not (await session.execute(select(User).where(User.email == "fb_bucket@example.com"))).scalar_one_or_none():
+                session.add(User(
+                    email="fb_bucket@example.com",
+                    full_name="Feedback Bucket",
+                    hashed_password=hash_password("FbBucket#Pass2026!"),
+                    index_id="SAFE-IDX-FBBUCKET",
+                ))
+                await session.commit()
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            headers = {"X-Forwarded-For": "203.0.113.77"}
+            for i in range(35):
+                res = await client.post("/api/v1/scan/url", json={"url": f"https://example{i}.com"}, headers=headers)
+                assert res.status_code == 200
+
+            fb_res = await client.post(
+                "/api/v1/feedback",
+                json={"target": "https://example.com", "target_type": "URL", "is_safe": True, "user_email": "fb_bucket@example.com"},
+                headers=headers,
+            )
+            assert fb_res.status_code == 201, fb_res.text
+    finally:
+        ddos_limiter.reset()
+        auth_limiter.reset()
+

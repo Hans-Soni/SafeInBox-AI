@@ -29,6 +29,21 @@ class DDoSRateLimiter:
         # Enable / disable toggle (for test suites)
         self.enabled: bool = True
 
+    def _get_bucket_and_limit(self, path: str) -> Tuple[str, int, int]:
+        """Return (bucket_name, max_requests, window_seconds) so route tiers never starve each other."""
+        low = path.lower()
+        if "/api/v1/auth/" in low:
+            return "auth", 30, 60
+        if "/api/v1/digest/" in low:
+            return "digest", 20, 60
+        if "/api/v1/feedback" in low:
+            return "feedback", 30, 60
+        if "/api/v1/scan/" in low:
+            return "scan", 90, 60
+        if "/api/v1/activity/" in low:
+            return "activity", 300, 60
+        return "general", 180, 60
+
     def _get_limit_for_path(self, path: str) -> Tuple[int, int]:
         """
         Return (max_requests, window_seconds) based on endpoint sensitivity.
@@ -39,18 +54,8 @@ class DDoSRateLimiter:
         - Activity ingestion: 300 requests / 60 seconds (generous for offline batch flush)
         - General: 180 requests / 60 seconds
         """
-        low = path.lower()
-        if "/api/v1/auth/" in low:
-            return 30, 60
-        if "/api/v1/digest/" in low:
-            return 20, 60
-        if "/api/v1/feedback" in low:
-            return 30, 60
-        if "/api/v1/scan/" in low:
-            return 90, 60
-        if "/api/v1/activity/" in low:
-            return 300, 60
-        return 180, 60
+        _, max_requests, window_seconds = self._get_bucket_and_limit(path)
+        return max_requests, window_seconds
 
     def check_rate_limit(self, client_ip: str, path: str, is_proxied: bool = False) -> Tuple[bool, int, int, int]:
         """
@@ -78,13 +83,14 @@ class DDoSRateLimiter:
                 return True, 0, retry_after, 0
             del self._penalty_box[client_ip]
 
-        max_requests, window_seconds = self._get_limit_for_path(path)
+        bucket, max_requests, window_seconds = self._get_bucket_and_limit(path)
         cutoff = now - window_seconds
+        bucket_key = f"{client_ip}:{bucket}"
 
-        timestamps = self._requests.setdefault(client_ip, [])
+        timestamps = self._requests.setdefault(bucket_key, [])
         # Prune timestamps older than window
-        self._requests[client_ip] = [t for t in timestamps if t > cutoff]
-        history = self._requests[client_ip]
+        self._requests[bucket_key] = [t for t in timestamps if t > cutoff]
+        history = self._requests[bucket_key]
 
         # 2. Check if rate limit exceeded
         if len(history) >= max_requests:

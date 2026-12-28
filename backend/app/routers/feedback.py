@@ -31,7 +31,11 @@ async def submit_feedback(
     db: AsyncSession = Depends(get_db)
 ) -> FeedbackResponse:
     """Store labeled user assessment for future model dataset training and update O(1) community threat signals."""
-    ip = request.client.host if request.client else "unknown"
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        ip = forwarded.split(",")[-1].strip() or "unknown"
+    else:
+        ip = request.client.host if request.client else "unknown"
     enforce_rate_limit(
         f"feedback_ip:{ip}",
         max_attempts=30,
@@ -59,7 +63,10 @@ async def submit_feedback(
     # Sanitize and truncate sample
     normalized_type = "TEXT" if payload.target_type in ("EMAIL", "GENERAL") else payload.target_type
     max_len = 20000 if normalized_type == "TEXT" else 4096
-    bounded_sample = target_clean[:max_len]
+    if payload.target_type == "GENERAL" and payload.rating is not None:
+        bounded_sample = f"[Rating: {payload.rating}/5] {target_clean}"[:max_len]
+    else:
+        bounded_sample = target_clean[:max_len]
 
     # Update O(1) aggregate community consensus signal
     skeleton_hash, community_intel = await record_community_feedback(

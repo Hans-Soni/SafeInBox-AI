@@ -464,4 +464,10 @@ test("Entire System Test: Frontend CIA Hardening & UI/UX Polish", () => {
   assert.ok(welcomeHtml.includes("6 Signature Defense Engines"), "welcomeHtml must showcase 6 Signature Defense Engines");
   assert.ok(welcomeHtml.includes("Feature 2: Inline QR &amp; Quishing Defense"), "welcomeHtml must showcase Feature 2");
   assert.ok(welcomeHtml.includes("Feature 6: Attachment Threat Inspector"), "welcomeHtml must showcase Feature 6");
+
+  // 7. Welcome Feedback: Star Rating classification for General Extension Feedback & safe error extraction
+  assert.ok(welcomeHtml.includes('id="feedbackStarRatingGroup"'), "welcomeHtml must include feedbackStarRatingGroup");
+  assert.ok(welcomeHtml.includes('id="feedbackStarRating"'), "welcomeHtml must include feedbackStarRating input");
+  assert.ok(welcomeJs.includes("function extractErrorMessage"), "welcomeController must implement extractErrorMessage to prevent [object Object]");
+  assert.ok(welcomeJs.includes("function syncFeedbackClassificationUI"), "welcomeController must toggle star rating vs classification select");
 });

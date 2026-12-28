@@ -1139,6 +1139,44 @@ body {
   gap: 6px;
 }
 
+.feedback-star-rating {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(15, 23, 42, 0.7);
+}
+
+.feedback-star-btn {
+  background: transparent;
+  border: none;
+  padding: 2px 3px;
+  font-size: 22px;
+  line-height: 1;
+  color: #475569;
+  cursor: pointer;
+  transition: color 0.15s ease, transform 0.15s ease;
+}
+
+.feedback-star-btn.active {
+  color: #fbbf24;
+}
+
+.feedback-star-btn:hover {
+  transform: scale(1.15);
+}
+
+.feedback-star-label {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 600;
+  color: #e2e8f0;
+  white-space: nowrap;
+}
+
 .feedback-textarea {
   resize: vertical;
   min-height: 86px;

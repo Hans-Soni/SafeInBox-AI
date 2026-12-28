@@ -61,7 +61,11 @@
     formWelcomeFeedback: document.getElementById("formWelcomeFeedback"),
     feedbackAccountEmail: document.getElementById("feedbackAccountEmail"),
     feedbackTargetType: document.getElementById("feedbackTargetType"),
+    feedbackClassificationLabel: document.getElementById("feedbackClassificationLabel"),
     feedbackIsSafe: document.getElementById("feedbackIsSafe"),
+    feedbackStarRatingGroup: document.getElementById("feedbackStarRatingGroup"),
+    feedbackStarRating: document.getElementById("feedbackStarRating"),
+    feedbackStarLabel: document.getElementById("feedbackStarLabel"),
     feedbackTargetInput: document.getElementById("feedbackTargetInput"),
     btnSubmitFeedback: document.getElementById("btnSubmitFeedback"),
     feedbackStatusMsg: document.getElementById("feedbackStatusMsg"),
@@ -528,6 +532,14 @@
     el.btnHeroSignIn?.addEventListener("click", () => openModal("signin"));
     el.btnFeedbackSignIn?.addEventListener("click", () => openModal("signin"));
     el.btnFeedbackSignUp?.addEventListener("click", () => openModal("signup"));
+    el.feedbackTargetType?.addEventListener("change", syncFeedbackClassificationUI);
+    el.feedbackStarRatingGroup?.querySelectorAll(".feedback-star-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        setFeedbackStarRating(Number(btn.dataset.rating || 5));
+      });
+    });
+    syncFeedbackClassificationUI();
+    setFeedbackStarRating(Number(el.feedbackStarRating?.value || 5));
     el.formWelcomeFeedback?.addEventListener("submit", handleFeedbackSubmit);
     el.btnHeroSignUp?.addEventListener("click", () => openModal("signup"));
     el.userNavPill?.addEventListener("click", () => openModal("signin"));
@@ -803,12 +815,7 @@
         el.otpCountdownTimer.textContent = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
         if (expireLeft <= 0) {
           clearInterval(otpCountdownInterval);
-          if (pendingOtp && pendingOtp.flow === "google_auth" && el.btnSubmitVerifyOtp) {
-            el.btnSubmitVerifyOtp.disabled = true;
-            setStatus(el.statusOtpVerification, "2-minute OTP expired. Google sign-in/sign-up rejected. Request a new code.", "error");
-          } else {
-            setStatus(el.statusOtpVerification, "Verification code has expired. Please request a new code.", "error");
-          }
+          setStatus(el.statusOtpVerification, "Verification code has expired. Please request a new code.", "error");
         }
         expireLeft--;
       }
@@ -911,49 +918,6 @@
       if (!/^\d{6}$/.test(otp)) {
         setStatus(el.statusOtpVerification, "Please enter the complete 6-digit numeric verification code.", "error");
         return;
-      }
-
-      // 0. GOOGLE AUTH 2-MIN OTP VERIFICATION FLOW
-      if (flow === "google_auth") {
-        setStatus(el.statusOtpVerification, "Verifying 2-minute Google OTP...", "info");
-        el.btnSubmitVerifyOtp.disabled = true;
-        try {
-          const baseUrl = getBackendUrl();
-          const resp = await fetchWithTimeout(`${baseUrl}/api/v1/auth/google/verify-otp`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              email,
-              otp,
-              intent: activeState.intent || "auto",
-              terms_agreed: activeState.intent === "signup",
-              terms_version: "1.0.0",
-              mac_address: activeState.macAddress || detectHardwareMac()
-            })
-          }, 8000);
-          const data = await resp.json().catch(() => ({}));
-          if (!resp.ok) {
-            setStatus(el.statusOtpVerification, data.detail || `Google verification rejected (HTTP ${resp.status})`, "error");
-            el.btnSubmitVerifyOtp.disabled = false;
-            return;
-          }
-          await saveAuth(data.access_token, data.user, 1296000, data.refresh_token || null);
-          stopOtpTimers();
-          clearFormInputs();
-          pendingOtp = null;
-          pendingSignUp = null;
-          setStatus(el.statusOtpVerification, "✓ Google account verified! Signed in.", "success");
-          await updateAuthUI();
-          setTimeout(() => {
-            closeModal();
-            el.btnSubmitVerifyOtp.disabled = false;
-          }, 600);
-          return;
-        } catch (err) {
-          setStatus(el.statusOtpVerification, "❌ Network error verifying Google OTP.", "error");
-          el.btnSubmitVerifyOtp.disabled = false;
-          return;
-        }
       }
 
       // 1. SIGN IN OTP VERIFICATION FLOW
@@ -1132,15 +1096,13 @@
 
       try {
         const baseUrl = getBackendUrl();
-        const endpoint = flow === "google_auth"
-          ? `${baseUrl}/api/v1/auth/google/resend-otp`
-          : (flow === "signin"
-            ? `${baseUrl}/api/v1/auth/signin/resend-otp`
-            : `${baseUrl}/api/v1/auth/signup/resend-otp`);
+        const endpoint = flow === "signin"
+          ? `${baseUrl}/api/v1/auth/signin/resend-otp`
+          : `${baseUrl}/api/v1/auth/signup/resend-otp`;
         const resp = await fetchWithTimeout(endpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(flow === "google_auth" ? { email, intent: activeState.intent || "auto" } : { email })
+          body: JSON.stringify({ email })
         }, 8000);
 
         const data = await resp.json().catch(() => ({}));
@@ -1178,75 +1140,6 @@
       }
       clearStatus(el.statusOtpVerification);
     });
-
-    async function startGoogleAuthFlow(intent) {
-      const statusEl = intent === "signup" ? el.statusSignUp : el.statusSignIn;
-      const emailInput = intent === "signup" ? el.inputSignUpEmail : el.inputSignInEmail;
-      const nameInput = intent === "signup" ? el.inputSignUpName : null;
-
-      let accessToken = null;
-      if (typeof chrome !== "undefined" && chrome.identity && typeof chrome.identity.getAuthToken === "function") {
-        try {
-          accessToken = await new Promise((resolve) => {
-            chrome.identity.getAuthToken({ interactive: true }, (tok) => {
-              if (chrome.runtime && chrome.runtime.lastError) resolve(null);
-              else resolve(tok || null);
-            });
-          });
-        } catch {
-          accessToken = null;
-        }
-      }
-
-      const typedEmail = emailInput ? emailInput.value.trim().toLowerCase() : "";
-      if (!accessToken && !typedEmail) {
-        setStatus(statusEl, "Enter your Google email address above, then click Continue with Google to receive a 2-minute OTP.", "warning");
-        if (emailInput) emailInput.focus();
-        return;
-      }
-
-      setStatus(statusEl, "Connecting Google account & sending 2-minute OTP...", "info");
-      try {
-        const baseUrl = getBackendUrl();
-        const macAddress = detectHardwareMac();
-        const resp = await fetchWithTimeout(`${baseUrl}/api/v1/auth/google/request-otp`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            email: typedEmail || null,
-            access_token: accessToken,
-            full_name: nameInput ? (nameInput.value.trim() || null) : null,
-            intent,
-            terms_agreed: intent === "signup",
-            terms_version: "1.0.0",
-            mac_address: macAddress
-          })
-        }, 8000);
-        const data = await resp.json().catch(() => ({}));
-        if (!resp.ok) {
-          setStatus(statusEl, data.detail || `Google authentication failed (HTTP ${resp.status})`, "error");
-          return;
-        }
-        const resolvedEmail = data.email || typedEmail;
-        pendingOtp = { flow: "google_auth", intent, email: resolvedEmail, macAddress };
-        pendingSignUp = pendingOtp;
-        if (el.authSignedOutView) el.authSignedOutView.style.display = "none";
-        if (el.authOtpVerificationView) el.authOtpVerificationView.style.display = "block";
-        if (el.otpHeaderBadge) el.otpHeaderBadge.textContent = "🔵 Google 2-Minute Verification";
-        if (el.otpTitle) el.otpTitle.textContent = intent === "signup" ? "Verify Google Sign-Up (2 Min)" : "Verify Google Sign-In (2 Min)";
-        if (el.otpSubtitle) {
-          el.otpSubtitle.innerHTML = `Enter the 6-digit code sent to <strong id="otpTargetEmailDisplay" style="color:#FFA586;">${escapeHtml(resolvedEmail)}</strong> within <strong>2 minutes</strong>.`;
-        }
-        if (el.otpCodeInput) { el.otpCodeInput.value = ""; el.otpCodeInput.focus(); }
-        clearStatus(el.statusOtpVerification);
-        startOtpTimers(data.expires_in_seconds || 120, data.resend_cooldown_seconds || 60);
-      } catch {
-        setStatus(statusEl, "❌ Could not connect to server for Google OTP.", "error");
-      }
-    }
-
-    document.getElementById("btnGoogleSignIn")?.addEventListener("click", () => startGoogleAuthFlow("signin"));
-    document.getElementById("btnGoogleSignUp")?.addEventListener("click", () => startGoogleAuthFlow("signup"));
 
     // Sign Out
     el.btnSignOut?.addEventListener("click", async () => {
@@ -1374,6 +1267,61 @@
     }[m]));
   }
 
+  function extractErrorMessage(data, fallback) {
+    if (!data || typeof data !== "object") {
+      return typeof data === "string" && data.trim() ? data : fallback;
+    }
+    const raw = data.detail !== undefined ? data.detail : (data.message !== undefined ? data.message : data.error);
+    if (typeof raw === "string" && raw.trim()) return raw;
+    if (Array.isArray(raw)) {
+      const msgs = raw
+        .map((item) => {
+          if (typeof item === "string") return item;
+          if (item && typeof item === "object") {
+            const loc = Array.isArray(item.loc) ? item.loc.slice(1).join(".") : "";
+            const msg = item.msg || item.message || item.detail;
+            if (msg && loc) return `${loc}: ${msg}`;
+            if (msg) return msg;
+            return JSON.stringify(item);
+          }
+          return String(item);
+        })
+        .filter(Boolean);
+      if (msgs.length > 0) return msgs.join("; ");
+    }
+    if (raw && typeof raw === "object") {
+      return raw.msg || raw.message || raw.error || JSON.stringify(raw);
+    }
+    return fallback;
+  }
+
+  function setFeedbackStarRating(rating) {
+    const safeRating = Math.min(5, Math.max(1, Number(rating) || 5));
+    if (el.feedbackStarRating) el.feedbackStarRating.value = String(safeRating);
+    if (el.feedbackStarLabel) {
+      el.feedbackStarLabel.textContent = `${safeRating} / 5 ${safeRating === 1 ? "Star" : "Stars"}`;
+    }
+    el.feedbackStarRatingGroup?.querySelectorAll(".feedback-star-btn").forEach((btn) => {
+      const val = Number(btn.dataset.rating || 0);
+      btn.classList.toggle("active", val <= safeRating);
+      btn.setAttribute("aria-checked", val === safeRating ? "true" : "false");
+    });
+  }
+
+  function syncFeedbackClassificationUI() {
+    const targetType = el.feedbackTargetType?.value || "GENERAL";
+    const isGeneral = targetType === "GENERAL";
+    if (el.feedbackStarRatingGroup) {
+      el.feedbackStarRatingGroup.style.display = isGeneral ? "flex" : "none";
+    }
+    if (el.feedbackIsSafe) {
+      el.feedbackIsSafe.style.display = isGeneral ? "none" : "block";
+    }
+    if (el.feedbackClassificationLabel) {
+      el.feedbackClassificationLabel.setAttribute("for", isGeneral ? "feedbackStarRating" : "feedbackIsSafe");
+    }
+  }
+
   async function handleFeedbackSubmit(e) {
     e.preventDefault();
     const auth = await getStoredAuth();
@@ -1396,7 +1344,12 @@
     }
 
     const targetType = el.feedbackTargetType?.value || "GENERAL";
-    const isSafe = (el.feedbackIsSafe?.value || "true") === "true";
+    const starRating = targetType === "GENERAL"
+      ? Math.min(5, Math.max(1, Number(el.feedbackStarRating?.value || 5)))
+      : null;
+    const isSafe = targetType === "GENERAL"
+      ? starRating >= 3
+      : (el.feedbackIsSafe?.value || "true") === "true";
 
     if (el.btnSubmitFeedback) el.btnSubmitFeedback.disabled = true;
     if (el.feedbackStatusMsg) {
@@ -1411,24 +1364,35 @@
         headers["Authorization"] = `Bearer ${auth.token}`;
       }
 
-      const resp = await fetch(`${baseUrl}/api/v1/feedback`, {
+      const apiTargetType = targetType === "GENERAL" ? "TEXT" : targetType;
+      const apiTarget = targetType === "GENERAL"
+        ? `[General Extension Feedback | ${starRating}/5 Stars] ${target}`
+        : target;
+
+      const payload = {
+        target: apiTarget,
+        target_type: apiTargetType,
+        is_safe: isSafe,
+        source: targetType === "GENERAL" ? "welcome_page_general" : "welcome_page",
+        user_email: auth.user.email
+      };
+      if (starRating !== null) {
+        payload.rating = starRating;
+      }
+
+      const resp = await fetchWithTimeout(`${baseUrl}/api/v1/feedback`, {
         method: "POST",
         headers,
-        body: JSON.stringify({
-          target,
-          target_type: targetType,
-          is_safe: isSafe,
-          source: "welcome_page",
-          user_email: auth.user.email
-        })
-      });
+        body: JSON.stringify(payload)
+      }, 8000);
 
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok) {
-        throw new Error(data.detail || `Feedback rejected (HTTP ${resp.status}).`);
+        throw new Error(extractErrorMessage(data, `Feedback rejected (HTTP ${resp.status}).`));
       }
 
       if (el.feedbackTargetInput) el.feedbackTargetInput.value = "";
+      if (targetType === "GENERAL") setFeedbackStarRating(5);
       if (el.feedbackStatusMsg) {
         el.feedbackStatusMsg.className = "feedback-status-msg success";
         el.feedbackStatusMsg.textContent = "✓ Thank you! Your verified feedback was recorded.";
@@ -1436,7 +1400,10 @@
     } catch (err) {
       if (el.feedbackStatusMsg) {
         el.feedbackStatusMsg.className = "feedback-status-msg error";
-        el.feedbackStatusMsg.textContent = err.message || "Could not submit feedback. Ensure your account exists in the database.";
+        const errText = err && typeof err.message === "string" && err.message !== "[object Object]"
+          ? err.message
+          : extractErrorMessage(err, "Could not submit feedback. Ensure your account exists in the database.");
+        el.feedbackStatusMsg.textContent = errText;
       }
     } finally {
       if (el.btnSubmitFeedback) el.btnSubmitFeedback.disabled = false;

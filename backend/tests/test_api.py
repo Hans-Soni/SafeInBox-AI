@@ -210,12 +210,26 @@ async def test_feedback_ingestion():
         })
         assert res_text.status_code == 201
 
+        # General extension feedback with star rating from registered account
+        res_general = await client.post("/api/v1/feedback", json={
+            "target": "Great extension, very fast!",
+            "is_safe": True,
+            "target_type": "GENERAL",
+            "rating": 5,
+            "source": "welcome_page",
+            "user_email": "feedback_tester@safeinbox.ai"
+        })
+        assert res_general.status_code == 201
+        data_g = res_general.json()
+        assert data_g["target_type"] == "TEXT"
+
     # Verify stored in DB
     async with AsyncSessionLocal() as session:
         records = (await session.execute(select(FeedbackRecord))).scalars().all()
-        assert len(records) >= 2
+        assert len(records) >= 3
         assert any(r.target_type == "URL" for r in records)
         assert any(r.target_type == "TEXT" for r in records)
+        assert any("[Rating: 5/5] Great extension, very fast!" in r.target_sample for r in records)
 
 
 @pytest.mark.asyncio

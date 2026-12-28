@@ -41,6 +41,55 @@
 
 ## Change log
 
+### 2026-12-28 — Restructured Sign-In & Sign-Up Verification Email Scheme (`backend/`)
+
+- **Verification Email Redesign (`backend/app/services/otp_service.py`)**:
+  - Upgraded `generate_otp_email_html` to a light-card + dark security hero layout (`#f1f5f9` canvas, `#ffffff` card, purpose-colored header banner and badge, elevated 6-digit tiles, copy-friendly code pill, 2-column table layout without `float:right`, amber security callout, `safeinboxai@gmail.com` contact card, and pure HTML/CSS typography without emoji characters to prevent `` mojibake in email relays).
+  - Added `generate_otp_email_text` plain-text fallback attached to both SMTP (`MIMEMultipart("alternative")`) and Apps Script payloads, and included the OTP code in the email subject for instant notification/autofill recognition.
+- **Digest Footer Contact Alignment (`backend/app/services/digest_service.py`)**:
+  - Added `Contact Team: safeinboxai@gmail.com` to `generate_digest_html`'s footer.
+- **Validation Performed**:
+  - `.\.venv\Scripts\python.exe -m pytest backend/tests/test_auth_security.py backend/tests/test_auth.py backend/tests/test_otp_ephemeral_lifecycle.py -v`: **22 passed, 0 failed** in 8.96s.
+
+### 2026-12-28 — Map General Extension Feedback `target_type` to `TEXT` for Backend Compatibility (`extension/`)
+
+- **Feedback Payload Normalization (`extension/src/ui/welcomeController.js`)**:
+  - Updated `handleFeedbackSubmit` so `GENERAL` feedback submits `target_type: "TEXT"`, prefixes `[General Extension Feedback | X/5 Stars]` onto `target`, and sets `source: "welcome_page_general"`, ensuring compatibility with backends enforcing `^(URL|TEXT|EMAIL)$` while preserving the star rating.
+- **Validation Performed**:
+  - `npm test`: **131 passed, 0 failed** in 9.62s.
+
+### 2026-12-28 — Remove Google Sign-In / Sign-Up Verification from Extension Auth UI (`extension/`)
+
+- **Removed Google OAuth / 2-Min OTP UI & Client Flows (`extension/welcome.html`, `extension/sidepanel.html`, `extension/src/ui/welcomeController.js`, `extension/src/ui/sidepanelController.js`)**:
+  - Removed `#btnGoogleSignIn`, `#btnGoogleSignUp`, and divider blocks from both the Welcome page and Side Panel Sign-In and Sign-Up forms.
+  - Removed `startGoogleAuthFlow`, `startSidePanelGoogleAuth`, and `google_auth` OTP verification/resend branches from both UI controllers.
+- **Validation Performed**:
+  - `npm test`: **131 passed, 0 failed** in 9.32s.
+
+### 2026-12-28 — Star Rating Classification & Error Formatting Fix for General Extension Feedback (`extension/`, `backend/`)
+
+- **Error Message Formatting Fix (`extension/src/ui/welcomeController.js`)**:
+  - Added `extractErrorMessage(data, fallback)` to format FastAPI validation error arrays/objects (`data.detail` arrays or objects) into readable text instead of rendering `[object Object]` in `#feedbackStatusMsg`.
+- **Star Rating Classification for General Feedback (`extension/welcome.html`, `extension/src/ui/welcome.css`, `extension/src/ui/welcomeController.js`, `backend/app/schemas/feedback.py`, `backend/app/routers/feedback.py`)**:
+  - Added an interactive 1–5 star rating selector (`#feedbackStarRatingGroup`) in the Classification field that displays when `General Extension Feedback` (`GENERAL`) is selected and toggles back to `#feedbackIsSafe` for `URL` and `EMAIL` categories.
+  - Added optional `rating` (`1..5`) to `FeedbackRequest` and prefixed `[Rating: X/5]` onto stored `GENERAL` `FeedbackRecord.target_sample` entries.
+- **Validation Performed**:
+  - Added star-rating & error-extraction assertions in `extension/tests/entireSystemEndToEnd.test.js` and `GENERAL` star-rating test in `backend/tests/test_api.py`.
+  - `npm test`: **131 passed, 0 failed** in 23.13s.
+  - `.\.venv\Scripts\python.exe -m pytest backend/tests -v`: **110 passed, 0 failed** in 77.42s.
+
+### 2026-12-27 — Fix HTTP 429 on Feedback Submission (`backend/`, `extension/`)
+
+- **Isolated DDoS Rate-Limit Buckets (`backend/app/middleware/ddos_protection.py`)**:
+  - Updated `DDoSRateLimiter` to key sliding-window counters by `f"{client_ip}:{bucket}"` (`auth`, `digest`, `feedback`, `scan`, `activity`, `general`) via `_get_bucket_and_limit`, preventing normal `/scan/` or `/activity/` traffic from exhausting the 30/60s `/api/v1/feedback` limit and triggering false HTTP `429` responses.
+- **Proxy-Aware Feedback IP & Timeout Guard (`backend/app/routers/feedback.py`, `extension/src/ui/welcomeController.js`)**:
+  - Updated `submit_feedback` to resolve the rightmost `X-Forwarded-For` proxy IP instead of `request.client.host` so users behind Cloud Run / Render proxies do not share a single `feedback_ip` rate-limit bucket.
+  - Replaced raw `fetch` with `fetchWithTimeout(..., 8000)` in `welcomeController.js`'s feedback handler.
+- **Validation Performed**:
+  - Added `test_scan_traffic_does_not_trigger_429_on_feedback` in `backend/tests/test_activity_and_ddos.py`.
+  - `.\.venv\Scripts\python.exe -m pytest backend/tests -v`: **110 passed, 0 failed** in 66.13s.
+  - `npm test`: **131 passed, 0 failed** in 11.63s.
+
 ### 2026-12-18 — Master & Per-Folder Documentation Overhaul (`README.md`, `docs/assets/screenshots/`, 31 Subfolder `README.md` Files)
 
 - **Master `README.md` & Visual Assets**:

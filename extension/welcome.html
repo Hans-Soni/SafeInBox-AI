@@ -299,11 +299,20 @@
               </select>
             </div>
             <div class="feedback-field">
-              <label for="feedbackIsSafe" class="auth-label">Classification</label>
-              <select id="feedbackIsSafe" class="auth-input">
+              <label for="feedbackIsSafe" id="feedbackClassificationLabel" class="auth-label">Classification</label>
+              <select id="feedbackIsSafe" class="auth-input" style="display: none;">
                 <option value="true">Safe / Helpful Feedback</option>
                 <option value="false">Threat / False Positive / Issue</option>
               </select>
+              <div id="feedbackStarRatingGroup" class="feedback-star-rating" role="radiogroup" aria-label="Star rating classification">
+                <button type="button" class="feedback-star-btn active" data-rating="1" role="radio" aria-checked="false" aria-label="1 star">★</button>
+                <button type="button" class="feedback-star-btn active" data-rating="2" role="radio" aria-checked="false" aria-label="2 stars">★</button>
+                <button type="button" class="feedback-star-btn active" data-rating="3" role="radio" aria-checked="false" aria-label="3 stars">★</button>
+                <button type="button" class="feedback-star-btn active" data-rating="4" role="radio" aria-checked="false" aria-label="4 stars">★</button>
+                <button type="button" class="feedback-star-btn active" data-rating="5" role="radio" aria-checked="true" aria-label="5 stars">★</button>
+                <span id="feedbackStarLabel" class="feedback-star-label">5 / 5 Stars</span>
+              </div>
+              <input type="hidden" id="feedbackStarRating" value="5" />
             </div>
           </div>
 
@@ -341,15 +350,6 @@
 
         <!-- Sign In Form -->
         <form class="auth-form" id="formSignIn">
-          <button type="button" class="btn-auth-submit" id="btnGoogleSignIn" style="background:#ffffff;color:#0f172a;border:1px solid #cbd5e1;display:flex;align-items:center;justify-content:center;gap:8px;">
-            <span style="font-weight:800;color:#ea4335;">G</span>
-            <span>Continue with Google (No Password · 2-Min OTP)</span>
-          </button>
-          <div style="display:flex;align-items:center;gap:10px;margin:10px 0;color:#64748b;font-size:12px;">
-            <span style="flex:1;height:1px;background:#1e293b;"></span>
-            <span>OR SIGN IN WITH PASSWORD</span>
-            <span style="flex:1;height:1px;background:#1e293b;"></span>
-          </div>
           <div class="auth-field">
             <label for="inputSignInEmail" class="auth-label">Email Address</label>
             <input type="email" id="inputSignInEmail" class="auth-input" placeholder="analyst@safeinbox.ai" required autocomplete="email">
@@ -370,15 +370,6 @@
 
         <!-- Sign Up Form (hidden by default) -->
         <form class="auth-form" id="formSignUp" style="display: none;">
-          <button type="button" class="btn-auth-submit" id="btnGoogleSignUp" style="background:#ffffff;color:#0f172a;border:1px solid #cbd5e1;display:flex;align-items:center;justify-content:center;gap:8px;">
-            <span style="font-weight:800;color:#ea4335;">G</span>
-            <span>Sign Up with Google (No Password · 2-Min OTP)</span>
-          </button>
-          <div style="display:flex;align-items:center;gap:10px;margin:10px 0;color:#64748b;font-size:12px;">
-            <span style="flex:1;height:1px;background:#1e293b;"></span>
-            <span>OR CREATE WITH PASSWORD</span>
-            <span style="flex:1;height:1px;background:#1e293b;"></span>
-          </div>
           <div class="auth-field">
             <label for="inputSignUpName" class="auth-label">Full Name</label>
             <input type="text" id="inputSignUpName" class="auth-input" placeholder="Security Analyst" autocomplete="name">
