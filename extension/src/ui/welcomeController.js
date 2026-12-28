@@ -1222,8 +1222,7 @@
       if (el.statusTermsReview) {
         setStatus(el.statusTermsReview, "🔒 Please sign in or create an account to use the threat simulator.", "warning");
       }
-      const authCard = document.getElementById("cardSignInUp");
-      if (authCard) authCard.scrollIntoView({ behavior: "smooth" });
+      openModal("signin");
       el.simResultCard.style.display = "block";
       el.simResultUrl.textContent = url.replace(/https?:\/\//gi, "hxxps://").replace(/\./g, "[.]");
       el.simResultBadge.className = "sim-result-badge threat";

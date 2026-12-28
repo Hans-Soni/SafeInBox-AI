@@ -897,7 +897,7 @@ Sarah`;
     if (typeof chrome !== "undefined" && chrome.tabs && chrome.tabs.query) {
       chrome.tabs.query({ active: true, currentWindow: true }, tabs => {
         if (!tabs || !tabs[0]) {
-          runSandboxPageLinksScan();
+          showToast("No active browser tab found to inspect.", "warning");
           return;
         }
 

@@ -14,9 +14,6 @@ from app.models.digest import SecurityDigestLog
 from app.models.threat import ScanAuditLog, ThreatURL, UrlClickLog
 from app.models.user import EmailOTPVerification, TermsConsent, User, generate_user_index_id
 from app.schemas.auth import (
-    GoogleOTPRequest,
-    GoogleOTPResendRequest,
-    GoogleOTPVerifyRequest,
     OTPRequestResponse,
     OTPResendRequest,
     OTPVerifyRequest,
