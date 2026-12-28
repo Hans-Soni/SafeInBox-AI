@@ -501,6 +501,38 @@
         <p style="font-size:12px;color:#94a3b8;margin-bottom:16px;line-height:1.5;">
           You are signed in. Your extension synchronizes threat intelligence and analyst feedback with your SafeInbox AI cloud backend.
         </p>
+
+        <!-- Change Account Password Section -->
+        <details id="welcomeChangePasswordDetails" style="margin-bottom:14px;background:rgba(15,23,42,0.55);border:1px solid rgba(148,163,184,0.2);border-radius:10px;padding:10px 14px;">
+          <summary style="cursor:pointer;font-size:13px;font-weight:600;color:#FFA586;list-style:none;">🔑 Change Account Password</summary>
+          <form class="auth-form" id="formWelcomeChangePassword" style="margin-top:12px;">
+            <div class="auth-field">
+              <label for="inputWelcomeCurrentPassword" class="auth-label">Current Password</label>
+              <div class="auth-input-wrapper">
+                <input type="password" id="inputWelcomeCurrentPassword" class="auth-input" placeholder="••••••••" required autocomplete="current-password">
+                <button type="button" class="auth-pw-toggle" aria-label="Toggle password visibility" data-target="inputWelcomeCurrentPassword">👁️</button>
+              </div>
+            </div>
+            <div class="auth-field">
+              <label for="inputWelcomeNewPassword" class="auth-label">New Password</label>
+              <div class="auth-input-wrapper">
+                <input type="password" id="inputWelcomeNewPassword" class="auth-input" placeholder="••••••••" minlength="10" required autocomplete="new-password">
+                <button type="button" class="auth-pw-toggle" aria-label="Toggle password visibility" data-target="inputWelcomeNewPassword">👁️</button>
+              </div>
+              <div class="auth-password-hints">10+ characters, uppercase, lowercase, digit &amp; symbol. Must differ from your current password.</div>
+            </div>
+            <div class="auth-field">
+              <label for="inputWelcomeConfirmNewPassword" class="auth-label">Confirm New Password</label>
+              <div class="auth-input-wrapper">
+                <input type="password" id="inputWelcomeConfirmNewPassword" class="auth-input" placeholder="••••••••" minlength="10" required autocomplete="new-password">
+                <button type="button" class="auth-pw-toggle" aria-label="Toggle password visibility" data-target="inputWelcomeConfirmNewPassword">👁️</button>
+              </div>
+            </div>
+            <div class="auth-status" id="statusWelcomeChangePassword" style="display:none;"></div>
+            <button type="submit" class="btn-auth-submit" id="btnSubmitWelcomeChangePassword">Update Password</button>
+          </form>
+        </details>
+
         <button class="btn-auth-signout" id="btnSignOut" type="button">Sign Out</button>
       </div>
     </div>

@@ -3004,10 +3004,13 @@ function initAuthManager() {
       pendingSidePanelSignUp = null;
       if (el.authOtpVerificationView) el.authOtpVerificationView.style.display = "none";
       if ((flow === "signin" || intent === "signin") && el.authSignInForm) {
+        if (el.authSignedOutView) el.authSignedOutView.style.display = "block";
         el.authSignInForm.style.display = "flex";
       } else if (flow === "change_password") {
+        if (el.authSignedOutView) el.authSignedOutView.style.display = "none";
         if (el.authSignedInView) el.authSignedInView.style.display = "block";
       } else if (el.authSignUpForm) {
+        if (el.authSignedOutView) el.authSignedOutView.style.display = "block";
         el.authSignUpForm.style.display = "flex";
       }
       setAuthStatus(el.authOtpStatus, "", "info");
@@ -3123,6 +3126,7 @@ function initAuthManager() {
 
           if (data.requires_otp) {
             pendingSidePanelOtp = { flow: "change_password", email: userEmail, currentPassword, newPassword };
+            if (el.authSignedOutView) el.authSignedOutView.style.display = "none";
             if (el.authSignedInView) el.authSignedInView.style.display = "none";
             if (el.authOtpVerificationView) el.authOtpVerificationView.style.display = "block";
             if (el.authOtpHeading) el.authOtpHeading.textContent = "🔑 Authorize Password Update";

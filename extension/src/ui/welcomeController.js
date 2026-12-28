@@ -77,6 +77,13 @@
     profileName: document.getElementById("profileName"),
     profileEmail: document.getElementById("profileEmail"),
     profileIndexVal: document.getElementById("profileIndexVal"),
+    welcomeChangePasswordDetails: document.getElementById("welcomeChangePasswordDetails"),
+    formWelcomeChangePassword: document.getElementById("formWelcomeChangePassword"),
+    inputWelcomeCurrentPassword: document.getElementById("inputWelcomeCurrentPassword"),
+    inputWelcomeNewPassword: document.getElementById("inputWelcomeNewPassword"),
+    inputWelcomeConfirmNewPassword: document.getElementById("inputWelcomeConfirmNewPassword"),
+    statusWelcomeChangePassword: document.getElementById("statusWelcomeChangePassword"),
+    btnSubmitWelcomeChangePassword: document.getElementById("btnSubmitWelcomeChangePassword"),
     btnSignOut: document.getElementById("btnSignOut"),
 
     // Simulator
@@ -1012,7 +1019,56 @@
         }
       }
 
-      // 2. SIGN UP OTP VERIFICATION FLOW
+      // 2. PASSWORD UPDATE OTP VERIFICATION FLOW
+      if (flow === "change_password") {
+        setStatus(el.statusOtpVerification, "Verifying code & updating password...", "info");
+        el.btnSubmitVerifyOtp.disabled = true;
+
+        try {
+          const baseUrl = getBackendUrl();
+          const resp = await fetchWithTimeout(`${baseUrl}/api/v1/auth/password/verify-otp`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email, otp })
+          }, 8000);
+
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) {
+            setStatus(el.statusOtpVerification, data.detail || `Password update failed (HTTP ${resp.status})`, "error");
+            el.btnSubmitVerifyOtp.disabled = false;
+            return;
+          }
+
+          const stored = await getStoredAuth();
+          if (stored && stored.user) {
+            stored.user.password_changed_at = new Date().toISOString();
+            stored.user.password_expired = false;
+            await saveAuth(stored.token, stored.user, 1296000, stored.refresh_token || null);
+          }
+
+          stopOtpTimers();
+          pendingOtp = null;
+          pendingSignUp = null;
+          el.formWelcomeChangePassword?.reset();
+          if (el.otpCodeInput) el.otpCodeInput.value = "";
+          setStatus(el.statusOtpVerification, "✓ Password updated successfully!", "success");
+          await updateAuthUI();
+          setTimeout(() => {
+            if (el.authOtpVerificationView) el.authOtpVerificationView.style.display = "none";
+            if (el.authSignedInView) el.authSignedInView.style.display = "block";
+            if (el.welcomeChangePasswordDetails) el.welcomeChangePasswordDetails.open = false;
+            clearStatus(el.statusWelcomeChangePassword);
+            el.btnSubmitVerifyOtp.disabled = false;
+          }, 800);
+          return;
+        } catch (networkErr) {
+          setStatus(el.statusOtpVerification, "❌ Network error connecting to server for password update.", "error");
+          el.btnSubmitVerifyOtp.disabled = false;
+          return;
+        }
+      }
+
+      // 3. SIGN UP OTP VERIFICATION FLOW
       const password = activeState.password;
       const fullName = activeState.fullName;
       const macAddress = detectHardwareMac();
@@ -1020,7 +1076,7 @@
       setStatus(el.statusOtpVerification, "Verifying code & activating account...", "info");
       el.btnSubmitVerifyOtp.disabled = true;
 
-      const salt = Date.now().toString(36) + Math.random().toString(36);
+      const salt = generateCryptoSalt();
       const passwordHash = await hashPasswordLocal(password, salt);
 
       let token = null;
@@ -1104,13 +1160,28 @@
 
       try {
         const baseUrl = getBackendUrl();
-        const endpoint = flow === "signin"
-          ? `${baseUrl}/api/v1/auth/signin/resend-otp`
-          : `${baseUrl}/api/v1/auth/signup/resend-otp`;
+        let endpoint = `${baseUrl}/api/v1/auth/signup/resend-otp`;
+        let body = JSON.stringify({ email });
+        const headers = { "Content-Type": "application/json" };
+
+        if (flow === "signin") {
+          endpoint = `${baseUrl}/api/v1/auth/signin/resend-otp`;
+        } else if (flow === "change_password") {
+          endpoint = `${baseUrl}/api/v1/auth/password/request-otp`;
+          body = JSON.stringify({
+            current_password: activeState.currentPassword,
+            new_password: activeState.newPassword
+          });
+          const stored = await getStoredAuth();
+          if (stored && stored.token && !String(stored.token).startsWith("local_token_")) {
+            headers["Authorization"] = `Bearer ${stored.token}`;
+          }
+        }
+
         const resp = await fetchWithTimeout(endpoint, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email })
+          headers,
+          body
         }, 8000);
 
         const data = await resp.json().catch(() => ({}));
@@ -1140,13 +1211,131 @@
       pendingOtp = null;
       pendingSignUp = null;
       if (el.authOtpVerificationView) el.authOtpVerificationView.style.display = "none";
-      if (el.authSignedOutView) el.authSignedOutView.style.display = "block";
-      if (flow === "signin" || intent === "signin") {
-        switchTab("signin");
+      if (flow === "change_password") {
+        if (el.authSignedOutView) el.authSignedOutView.style.display = "none";
+        if (el.authSignedInView) el.authSignedInView.style.display = "block";
       } else {
-        switchTab("signup");
+        if (el.authSignedOutView) el.authSignedOutView.style.display = "block";
+        if (flow === "signin" || intent === "signin") {
+          switchTab("signin");
+        } else {
+          switchTab("signup");
+        }
       }
       clearStatus(el.statusOtpVerification);
+    });
+
+    // Change Account Password on Welcome Page
+    el.formWelcomeChangePassword?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const currentPassword = el.inputWelcomeCurrentPassword ? el.inputWelcomeCurrentPassword.value : "";
+      const newPassword = el.inputWelcomeNewPassword ? el.inputWelcomeNewPassword.value : "";
+      const confirmNewPassword = el.inputWelcomeConfirmNewPassword ? el.inputWelcomeConfirmNewPassword.value : "";
+
+      if (!currentPassword) {
+        setStatus(el.statusWelcomeChangePassword, "Please enter your current password.", "error");
+        return;
+      }
+
+      const auth = await getStoredAuth();
+      if (!auth || !auth.token || !auth.user || !auth.user.email) {
+        setStatus(el.statusWelcomeChangePassword, "Please sign in first to change your password.", "error");
+        return;
+      }
+      if (String(auth.token).startsWith("local_token_")) {
+        setStatus(el.statusWelcomeChangePassword, "Offline session detected. Connect to the backend server to update your password.", "error");
+        return;
+      }
+
+      const userEmail = auth.user.email;
+      const userFullName = auth.user.full_name || "";
+      const pwErr = validateClientPassword(newPassword, userEmail, userFullName);
+      if (pwErr) {
+        setStatus(el.statusWelcomeChangePassword, pwErr, "error");
+        return;
+      }
+      if (newPassword !== confirmNewPassword) {
+        setStatus(el.statusWelcomeChangePassword, "New passwords do not match.", "error");
+        return;
+      }
+      if (currentPassword === newPassword) {
+        setStatus(el.statusWelcomeChangePassword, "New password must be different from your current password.", "error");
+        return;
+      }
+
+      setStatus(el.statusWelcomeChangePassword, "Dispatching 6-digit verification code...", "info");
+      if (el.btnSubmitWelcomeChangePassword) el.btnSubmitWelcomeChangePassword.disabled = true;
+
+      try {
+        const baseUrl = getBackendUrl();
+        let activeToken = auth.token;
+        const sendPwdOtpReq = (bearerTok) => fetchWithTimeout(`${baseUrl}/api/v1/auth/password/request-otp`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${bearerTok}`
+          },
+          body: JSON.stringify({
+            current_password: currentPassword,
+            new_password: newPassword
+          })
+        }, 8000);
+
+        let resp = await sendPwdOtpReq(activeToken);
+        if (resp.status === 401 && auth.refresh_token) {
+          try {
+            const refResp = await fetchWithTimeout(`${baseUrl}/api/v1/auth/refresh`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ refresh_token: auth.refresh_token })
+            }, 8000);
+            if (refResp.ok) {
+              const refData = await refResp.json().catch(() => ({}));
+              if (refData.access_token) {
+                activeToken = refData.access_token;
+                await saveAuth(
+                  refData.access_token,
+                  refData.user || auth.user,
+                  1296000,
+                  refData.refresh_token || auth.refresh_token
+                );
+                resp = await sendPwdOtpReq(activeToken);
+              }
+            }
+          } catch (_) {}
+        }
+
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          setStatus(el.statusWelcomeChangePassword, data.detail || `Password change failed (HTTP ${resp.status})`, "error");
+          return;
+        }
+
+        if (data.requires_otp) {
+          pendingOtp = { flow: "change_password", email: userEmail, currentPassword, newPassword };
+          pendingSignUp = null;
+          if (el.authSignedOutView) el.authSignedOutView.style.display = "none";
+          if (el.authSignedInView) el.authSignedInView.style.display = "none";
+          if (el.authOtpVerificationView) el.authOtpVerificationView.style.display = "block";
+          if (el.otpHeaderBadge) el.otpHeaderBadge.textContent = "🔑 Authorize Password Update";
+          if (el.otpTitle) el.otpTitle.textContent = "Verify Password Update";
+          if (el.otpSubtitle) {
+            el.otpSubtitle.innerHTML = `Enter the 6-digit verification code sent to <strong id="otpTargetEmailDisplay" style="color:#FFA586;">${escapeHtml(userEmail)}</strong> to authorize updating your password.`;
+          }
+          if (el.btnSubmitVerifyOtp) el.btnSubmitVerifyOtp.textContent = "✓ Verify & Update Password";
+          if (el.btnBackFromOtp) el.btnBackFromOtp.textContent = "← Cancel";
+          if (el.otpCodeInput) {
+            el.otpCodeInput.value = "";
+            setTimeout(() => el.otpCodeInput.focus(), 100);
+          }
+          clearStatus(el.statusOtpVerification);
+          startOtpTimers(data.expires_in_seconds || 600, data.resend_cooldown_seconds || 60);
+        }
+      } catch (err) {
+        setStatus(el.statusWelcomeChangePassword, "❌ Unable to connect to server to update password.", "error");
+      } finally {
+        if (el.btnSubmitWelcomeChangePassword) el.btnSubmitWelcomeChangePassword.disabled = false;
+      }
     });
 
     // Sign Out
