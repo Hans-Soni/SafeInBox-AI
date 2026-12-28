@@ -2024,9 +2024,9 @@ async function dispatch15DayDigestNow({ force = false, targetEmail = null, senio
     user_name: data.userName,
     period_start: data.periodStart,
     period_end: data.periodEnd,
-    records: isEncrypted ? [] : data.records,
-    url_clicks: isEncrypted ? [] : data.urlClicks,
-    attachment_actions: isEncrypted ? [] : (data.attachmentActions || []),
+    records: data.records,
+    url_clicks: data.urlClicks,
+    attachment_actions: data.attachmentActions || [],
     is_encrypted: isEncrypted,
     encrypted_payload: encryptedDigestPayload
   };
@@ -2035,6 +2035,7 @@ async function dispatch15DayDigestNow({ force = false, targetEmail = null, senio
   let deliveryNote = "Compiled and generated locally (autonomous extension mode).";
   let renderedHtml = "";
   let purgedCount = 0;
+  let seniorForwarded = false;
 
   if (cloudUrl && typeof fetch === "function") {
     try {
@@ -2042,7 +2043,7 @@ async function dispatch15DayDigestNow({ force = false, targetEmail = null, senio
       const reqHeaders = { "Content-Type": "application/json", ...authHeaders };
 
       const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-      const timer = controller ? setTimeout(() => controller.abort(), 15000) : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 30000) : null;
       let resp;
       try {
         resp = await fetch(`${cloudUrl}/api/v1/digest/send`, {
@@ -2061,6 +2062,9 @@ async function dispatch15DayDigestNow({ force = false, targetEmail = null, senio
         deliveryNote = json.message || "Delivered via cloud backend";
         renderedHtml = json.preview_html || "";
         purgedCount = json.purged_records || 0;
+        if (effectiveSeniorEmail) {
+          seniorForwarded = json.senior_forwarded === true || (json.senior_forwarded !== false && (dispatchMode === "apps_script" || dispatchMode === "smtp"));
+        }
       } else {
         const errJson = await resp.json().catch(() => ({}));
         deliveryNote = errJson.detail || `Backend returned HTTP ${resp.status}. Local preview generated.`;
@@ -2135,6 +2139,7 @@ async function dispatch15DayDigestNow({ force = false, targetEmail = null, senio
     success: true,
     user_email: effectiveEmail,
     senior_email: effectiveSeniorEmail || null,
+    senior_forwarded: effectiveSeniorEmail ? seniorForwarded : null,
     period: `${data.periodStart} to ${data.periodEnd}`,
     total_emails: data.totalEmails,
     threats_detected: data.threatCount,

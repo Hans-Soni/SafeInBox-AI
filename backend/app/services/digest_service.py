@@ -727,22 +727,32 @@ async def dispatch_15_day_digest(
     status = "simulated"
     note = "Simulated delivery (SMTP/Apps Script not connected, preview generated)."
 
-    dispatch_mode, status, note = await _send_digest_email_with_fallback(
-        to_email=request.user_email,
-        subject=subject,
-        html_report=html_report,
-    )
-
     senior_email = (getattr(request, "senior_email", None) or "").strip().lower()
+    senior_forwarded: Optional[bool] = None
+
     if senior_email and senior_email != request.user_email.strip().lower():
         resolved_name = request.user_name or request.user_email
         senior_subject = f"SafeInbox AI: 15-Day Security Audit Report for {resolved_name} ({request.user_email})"
-        _, senior_status, senior_note = await _send_digest_email_with_fallback(
-            to_email=senior_email,
-            subject=senior_subject,
+        (dispatch_mode, status, note), (_, senior_status, senior_note) = await asyncio.gather(
+            _send_digest_email_with_fallback(
+                to_email=request.user_email,
+                subject=subject,
+                html_report=html_report,
+            ),
+            _send_digest_email_with_fallback(
+                to_email=senior_email,
+                subject=senior_subject,
+                html_report=html_report,
+            ),
+        )
+        senior_forwarded = (senior_status == "sent")
+        note += f" | Senior forward ({senior_email}): {senior_status} ({senior_note})"
+    else:
+        dispatch_mode, status, note = await _send_digest_email_with_fallback(
+            to_email=request.user_email,
+            subject=subject,
             html_report=html_report,
         )
-        note += f" | Senior forward ({senior_email}): {senior_status} ({senior_note})"
 
     # 1. Record in database log & advance user's 15-day schedule
     resolved_idx = getattr(request, "user_index_id", None) or generate_user_index_id(request.user_email)
@@ -792,7 +802,9 @@ async def dispatch_15_day_digest(
     if purge_info.get("total_purged", 0) > 0:
         note += f" | Database: purged {purge_info['total_purged']} expired history records older than 30 days."
 
-    return True, note, dispatch_mode, html_report, purge_info
+    purge_info["senior_forwarded"] = senior_forwarded
+    overall_success = True if senior_forwarded is None else senior_forwarded
+    return overall_success, note, dispatch_mode, html_report, purge_info
 
 
 async def dispatch_all_due_15_day_digests(db: AsyncSession) -> Dict[str, Any]:

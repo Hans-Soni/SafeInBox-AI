@@ -112,6 +112,8 @@ async def send_15_day_digest(
         total_attachments=len(eff_atts),
         purged_records=purge_info.get("total_purged", 0),
         dispatch_mode=dispatch_mode,
+        senior_forwarded=purge_info.get("senior_forwarded"),
+        senior_email=payload.senior_email,
         preview_html=preview_html
     )
 

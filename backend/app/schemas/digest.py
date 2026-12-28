@@ -105,6 +105,8 @@ class DigestSendResponse(BaseModel):
     total_attachments: int = 0
     purged_records: int = 0
     dispatch_mode: str  # "apps_script", "smtp", or "simulated_preview"
+    senior_forwarded: Optional[bool] = None
+    senior_email: Optional[str] = None
     preview_html: Optional[str] = None
 
 

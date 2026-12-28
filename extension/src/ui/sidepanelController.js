@@ -1534,13 +1534,19 @@ function initDigestPanel() {
           }
           const res = resp.result || {};
           if (el.digestStatusMsg) {
-            el.digestStatusMsg.className = "digest-status-msg success";
+            const isEmailSent = res.dispatch_mode === "apps_script" || res.dispatch_mode === "smtp";
+            const seniorFailed = Boolean(seniorEmail && res.senior_forwarded === false);
+            el.digestStatusMsg.className = seniorFailed ? "digest-status-msg error" : "digest-status-msg success";
             const mode = res.dispatch_mode === "apps_script" ? "Sent to your email via Google Apps Script" :
               res.dispatch_mode === "smtp" ? "Sent to your email via SMTP" :
-                "Autonomous Digest Compiled";
-            const seniorNote = res.senior_email ? ` & forwarded to ${res.senior_email}` : "";
+                "Autonomous Digest Compiled (email not sent)";
+            const seniorNote = seniorEmail
+              ? (res.senior_forwarded === true
+                ? ` & forwarded to ${seniorEmail}`
+                : ` — ⚠️ Could not forward to ${seniorEmail} (${res.delivery_note || "backend unavailable"})`)
+              : "";
             const purgeNote = res.purged_records ? ` (Purged ${res.purged_records} expired >30d records)` : "";
-            el.digestStatusMsg.textContent = `✓ ${mode}${seniorNote} (${res.total_emails || 0} emails, ${res.total_clicks || 0} URL clicks, ${res.total_attachments || 0} attachments)${purgeNote}. Next dispatch in 15 days.`;
+            el.digestStatusMsg.textContent = `${seniorFailed ? "⚠️" : "✓"} ${mode}${seniorNote} (${res.total_emails || 0} emails, ${res.total_clicks || 0} URL clicks, ${res.total_attachments || 0} attachments)${purgeNote}.${isEmailSent ? " Next dispatch in 15 days." : ""}`;
           }
           refreshDigestPanel();
         });
